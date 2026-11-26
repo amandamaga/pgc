@@ -308,6 +308,15 @@ function CharacterBlock({
   const pileCols = (n: number) =>
     Math.min(5, Math.max(2, Math.ceil(Math.min(n, PILE_MAX_DOTS) / pileMaxRows)));
 
+  // Vao entre cada retrato e a seta. A pilha nasce px(8) depois do retrato e
+  // cresce para o centro; com o endowment cheio (32) ela encostava na seta
+  // (bug B2, 24/11). O vao passa a caber a maior pilha possivel mais uma folga
+  // de px(6). E calculado pelo PILE_MAX_DOTS, e nao pela historia, para o cartao
+  // nao mudar de largura de uma historia para outra.
+  const widestPileCols = pileCols(PILE_MAX_DOTS);
+  const widestPile = widestPileCols * pileDot + (widestPileCols - 1) * pileGap;
+  const rowGap = Math.max(px(42), px(8) + widestPile + px(6));
+
   // O voo das moedas e medido do DOM em vez de calculado a mao: assim ele
   // continua certo se o tamanho do retrato, a pilha ou o espacamento mudarem.
   const rowRef = useRef<HTMLDivElement>(null);
@@ -352,7 +361,7 @@ function CharacterBlock({
 
   return (
     <div className="flex flex-col items-center" style={{ gap: px(6) }}>
-      <div ref={rowRef} className="flex items-start" style={{ gap: px(42), position: "relative" }}>
+      <div ref={rowRef} className="flex items-start" style={{ gap: rowGap, position: "relative" }}>
         {/* Lado A (esquerda do cartão) */}
         <div className="flex flex-col items-center gap-0.5"
           data-testid="character-left" data-name={nameA}

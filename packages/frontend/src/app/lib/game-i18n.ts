@@ -18,7 +18,7 @@ export const translations = {
     // Waiting
     waitingFor: (name: string) => `Aguardando ${name}...`,
     allReady: "Todos prontos!",
-    gameStarting: "O jogo vai começar!",
+    gameStarting: "Espere a pesquisadora começar o jogo",
     partnerNotReady: (name: string) => `${name} ainda não clicou em COMEÇAR`,
     waitingConnection: "Aguardando conexão...",
     pairComplete: "✓ Dupla completa!",
@@ -89,7 +89,7 @@ export const translations = {
     // Waiting
     waitingFor: (name: string) => `Venter på ${name}...`,
     allReady: "Alle klare!",
-    gameStarting: "Spillet starter snart!",
+    gameStarting: "Vent til forskeren starter spillet",
     partnerNotReady: (name: string) => `${name} har ikke klikket START ennå`,
     waitingConnection: "Venter på tilkobling...",
     pairComplete: "✓ Par komplett!",
