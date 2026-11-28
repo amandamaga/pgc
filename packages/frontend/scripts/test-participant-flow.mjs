@@ -138,7 +138,7 @@ try {
 
     await seeStory.click();
     assert.equal(s.count('story'), 0, 'o clique em "Ver história" não envia story-shown');
-    await expect(page.getByText('Hora de Dividir',{exact:true})).toBeVisible();
+    await expect(page.getByText('Hora de dividir',{exact:true})).toBeVisible();
     assert.equal(s.count('story'), 0, 'dividing não envia story-shown');
     await expect(page.getByText('Dividindo...',{exact:true})).toBeVisible();
     assert.equal(s.count('story'), 0, 'transferring não envia story-shown');
@@ -158,7 +158,7 @@ try {
     // Re-renders e replay da história não duplicam o POST.
     await rerender(page);
     await page.getByRole('button', {name:'Repetir história'}).click();
-    await expect(page.getByText('Hora de Dividir',{exact:true})).toBeVisible();
+    await expect(page.getByText('Hora de dividir',{exact:true})).toBeVisible();
     await expect(just).toBeVisible({timeout:15000});
     await expect(just).toBeEnabled();
     await sleep(500);
@@ -311,7 +311,7 @@ try {
       };
       requestAnimationFrame(tick);
     });
-    await expect(page.getByText('Hora de Dividir',{exact:true})).toBeVisible();
+    await expect(page.getByText('Hora de dividir',{exact:true})).toBeVisible();
 
     const L = await sideInfo(page, 'left'), R = await sideInfo(page, 'right');
     assert.equal(L.name, left,  `${tag}: personagem da esquerda`);

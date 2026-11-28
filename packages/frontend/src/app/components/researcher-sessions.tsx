@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { Alert, AlertDescription } from "./ui/alert";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
@@ -124,12 +125,14 @@ export function ResearcherSessions() {
       <Card>
         <CardContent className="py-6">
           {error ? (
-            <div role="alert" className="text-sm">
-              <p className="text-destructive mb-3">{error}</p>
-              <Button variant="outline" size="sm" onClick={refresh}>
-                Tentar novamente
-              </Button>
-            </div>
+            <Alert variant="destructive" role="alert">
+              <AlertDescription className="flex flex-col items-start gap-2">
+                <span>{error}</span>
+                <Button variant="outline" size="sm" onClick={refresh}>
+                  Tentar novamente
+                </Button>
+              </AlertDescription>
+            </Alert>
           ) : !firstLoad && sessions.length === 0 ? (
             <div className="py-8 text-center">
               <p className="text-sm font-medium">Nenhuma sessão cadastrada</p>

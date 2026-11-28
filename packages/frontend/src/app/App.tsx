@@ -46,7 +46,7 @@ export default function App() {
     <>
       <RouterProvider router={router} />
       {/* Avisos passageiros de confirmação (ex.: sessão apagada). */}
-      <Toaster position="bottom-right" richColors closeButton />
+      <Toaster position="bottom-center" />
     </>
   );
 }

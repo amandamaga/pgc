@@ -7,7 +7,7 @@ export const translations = {
     hello: "Olá!",
     whatIsYourName: "Qual é o seu nome?",
     namePlaceholder: "Meu nome é...",
-    writeYourName: "Escreve o seu nome!",
+    writeYourName: "Escreva o seu nome!",
     hiName: (name: string) => `Oi, ${name}!`,
     next: "PRÓXIMO",
     watchTutorial: "VER TUTORIAL",
@@ -22,11 +22,23 @@ export const translations = {
     partnerNotReady: (name: string) => `${name} ainda não clicou em COMEÇAR`,
     waitingConnection: "Aguardando conexão...",
     pairComplete: "✓ Dupla completa!",
+
+    // Tela de erro (H5, 27/11)
+    errorTitle: "Ops! O jogo parou um pouquinho",
+    errorRetrying: "Estamos tentando de novo. Se demorar, chame a pesquisadora.",
+    errorManual: "Toque em Tentar de novo ou chame a pesquisadora.",
+    tryAgain: "Tentar de novo",
     you: "Você",
 
     // Game flow
     seeStory: "Ver História",
-    distributingLabel: "Hora de Dividir",
+    distributingLabel: "Hora de dividir",
+    // Revisão de consistência (27/11): textos que estavam fixos no jogo.
+    dividing: "Dividindo...",
+    replayStory: "Repetir história",
+    nextStory: "Ver a próxima história",
+    youFinished: "Você terminou!",
+    tellResearcher: "Avise a pesquisadora.",
     distributorBadgePresent: "DIVIDE",
     distributorBadgePast: "DIVIDIU",
     // Rótulo da faixa do topo. "Moedas do grupo" (item 9 da Luiza, 26/10);
@@ -93,11 +105,23 @@ export const translations = {
     partnerNotReady: (name: string) => `${name} har ikke klikket START ennå`,
     waitingConnection: "Venter på tilkobling...",
     pairComplete: "✓ Par komplett!",
+
+    // Feilskjerm (H5, 27/11) — a Luiza valida o norueguês
+    errorTitle: "Oi! Spillet stoppet litt",
+    errorRetrying: "Vi prøver igjen. Hvis det tar lang tid, si fra til forskeren.",
+    errorManual: "Trykk på Prøv igjen eller si fra til forskeren.",
+    tryAgain: "Prøv igjen",
     you: "Deg",
 
     // Game flow
     seeStory: "Se historien",
     distributingLabel: "Tid for å dele!",
+    // Revisão de consistência (27/11) — a Luiza valida o norueguês
+    dividing: "Deler...",
+    replayStory: "Se historien igjen",
+    nextStory: "Se neste historie",
+    youFinished: "Du er ferdig!",
+    tellResearcher: "Si fra til forskeren.",
     distributorBadgePresent: "DELER",
     distributorBadgePast: "DELTE",
     together: "GRUPPENS SPAREGRIS",

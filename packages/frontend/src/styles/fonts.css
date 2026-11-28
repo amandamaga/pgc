@@ -1,2 +1,16 @@
 @import url('https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap');
+
+/* Nunito hospedada junto com o site (trilha A, 27/11/2026).
+   Antes vinha do Google Fonts: se a rede da escola bloqueasse o Google, o jogo
+   caía para uma fonte reserva parecida com Arial. O arquivo é a versão variável
+   (pesos 200 a 1000), cortada para o alfabeto latino com acentos do português e
+   letras do norueguês (ø, å, æ). Um arquivo só cobre todos os pesos usados,
+   inclusive o 900 (font-black), que antes não era carregado.
+   Licença: SIL Open Font License 1.1 (public/fonts/Nunito-OFL.txt). */
+@font-face {
+  font-family: 'Nunito';
+  src: url('/fonts/nunito-latin-var.woff2') format('woff2');
+  font-weight: 200 1000;
+  font-style: normal;
+  font-display: swap;
+}

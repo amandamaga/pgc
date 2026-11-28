@@ -2,13 +2,20 @@ import { useState, useEffect, useRef } from "react";
 import { translations, PARTICIPANT_LANG } from "../../lib/game-i18n";
 import { characterImage } from "../../lib/character-images";
 import { stimulusLayout } from "../../lib/character-layout";
-import { GameButton } from "../../components/game/game-button";
+import { GameButton, type GameButtonVariant, type GameButtonState } from "../../components/game/game-button";
 import { PartnerWaiting } from "../../components/game/partner-waiting";
 import { PiggyBankCounter } from "../../components/game/piggy-bank-counter";
+import { GameIcon } from "../../components/game/game-icon";
+import { Coin } from "../../components/game/coin";
 import { motion, AnimatePresence } from "motion/react";
 import { useGameSounds } from "../../hooks/use-game-sounds";
 import { useParticipantState } from "../../hooks/use-participant-state";
 import { AUTO_SCREEN_MS } from "../../lib/game-timing";
+import { GAME_BG, LOOP_STAGGER, MOTION, SURFACE, u } from "../../lib/game-theme";
+import { GameDialog, IconBadge, PANEL_STYLE, PlayerPlate, Tag } from "../../components/game/surface";
+
+/** Intervalo da nova tentativa automática na tela de erro (H5). */
+const ERROR_AUTO_RETRY_MS = 5000;
 
 const SIDEBAR_W = 120;
 
@@ -90,6 +97,8 @@ const UI_REF_HEIGHT = 600;
 const UI_REF_WIDTH = 1100;
 const UI_SCALE_MIN = 0.92;
 const UI_SCALE_MAX = 1.4;
+const NUMBER_COLOR = "#3B3850";
+
 function computeUiScale(): number {
   if (typeof window === "undefined") return 1;
   const s = Math.min(window.innerHeight / UI_REF_HEIGHT, window.innerWidth / UI_REF_WIDTH);
@@ -104,8 +113,6 @@ function useUiScale(): number {
   }, []);
   return scale;
 }
-// Tamanho em px multiplicado pela escala da tela.
-const u = (px: number) => `calc(${px}px * var(--ui, 1))`;
 // Altura reservada para a área de ação (pergunta, botões, avisos), igual à do
 // estado mais alto: pergunta + botões + duas linhas de perda. Com a altura fixa,
 // o bloco dos personagens não muda de lugar quando a tela troca de estado.
@@ -122,14 +129,7 @@ function warnUnknownPair(distributor: string, receptor: string) {
 
 // ── Coin dot ──────────────────────────────────────────────────────────────────
 function CoinDot({ size = 8 }: { size?: number }) {
-  return (
-    <div
-      style={{
-        width: size, height: size, borderRadius: "50%",
-        backgroundColor: "#FFD900", border: "1px solid #CE9200", flexShrink: 0,
-      }}
-    />
-  );
+  return <Coin size={size} />;
 }
 
 // ── Coin dot grid (4-col) ─────────────────────────────────────────────────────
@@ -204,17 +204,20 @@ function SidebarCoins({ count, label, flash = false, align = "left" }: {
 
   return (
     <motion.div
-      className="h-full flex flex-col items-center px-5 pt-4 pb-4 overflow-hidden"
+      className="flex flex-col items-center px-2 pt-4 pb-4 overflow-hidden"
       data-testid={`sidebar-${align}`}
       style={{
-        width: SIDEBAR_W, flexShrink: 0,
-        backgroundColor: "rgba(245,240,232,0.6)",
-        borderRight: align === "left" ? "1.5px dashed #DDD8CE" : undefined,
-        borderLeft: align === "right" ? "1.5px dashed #DDD8CE" : undefined,
+        // painel de 104 px: a pilha de 4 colunas (76 px com bolinha de 16 px) cabe inteira
+        width: SIDEBAR_W - 16, flexShrink: 0, margin: "24px 8px 16px",
+        ...PANEL_STYLE,
       }}
-      animate={flash ? { backgroundColor: ["rgba(255,75,75,0.05)", "rgba(255,75,75,0.25)", "rgba(245,240,232,0.6)"] } : {}}
-      transition={{ duration: 0.5 }}
+      animate={flash ? { backgroundColor: ["#FFFBF0", "#FFE1DE", "#FFFBF0"] } : {}}
+      transition={MOTION.flash}
     >
+      {/* PROPOSTA 2: plaquinha do jogador no topo (identidade antes do número) */}
+      <div className="w-full flex justify-center flex-shrink-0 pb-3">
+        <PlayerPlate name={label} side={align === "left" ? "you" : "partner"} />
+      </div>
       {/* Área da pilha: ocupa todo o espaço livre e encosta a pilha embaixo. */}
       <div ref={pileAreaRef} className="flex-1 min-h-0 w-full flex flex-col items-center justify-end overflow-hidden">
         {/* scaleY(-1) vira a grade de cabeça para baixo: a última moeda desenhada
@@ -228,19 +231,17 @@ function SidebarCoins({ count, label, flash = false, align = "left" }: {
       {/* Número e rótulos com altura fixa: não se mexem quando a pilha muda. */}
       <div className="flex flex-col items-center flex-shrink-0 pt-3" style={{ gap: 6 }}>
         <span className="font-nunito font-black" data-testid={`sidebar-count-${align}`}
-          style={{ fontSize: 28, color: "#58CC02", lineHeight: 1 }}>
+          style={{ fontSize: 32, color: NUMBER_COLOR, lineHeight: 1 }}>
           {count}
         </span>
         {/* "moedas" por extenso embaixo das pilhas individuais (item 1). */}
-        <span className="font-nunito font-bold" style={{ fontSize: 13, color: "#8A7A52", lineHeight: 1.25 }}>
+        <span className="font-nunito font-bold" style={{ fontSize: 16, color: "#545068", lineHeight: 1.25 }}>
           {count === 1 ? "moeda" : "moedas"}
         </span>
-        {/* Sempre duas linhas reservadas para o nome, nos dois lados: um nome
-            comprido do parceiro quebra em duas linhas sem empurrar o número
-            daquele lado para cima. Mais de duas linhas é cortado. */}
-        <span className="font-nunito font-bold uppercase text-center"
+        {/* PROPOSTA 2: o nome subiu para a plaquinha do topo */}
+        <span hidden className="font-nunito font-black text-center"
           style={{
-            fontSize: 13, color: "#8A7A52", letterSpacing: 1, lineHeight: 1.25,
+            fontSize: 16, color: "#3B3850", lineHeight: 1.25,
             height: "2.5em", overflow: "hidden", overflowWrap: "anywhere",
             display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
           }}>
@@ -280,14 +281,30 @@ function CharacterCircle({ name, size = 44, isDistributor = false }: {
   );
 }
 
+// ── Seta da divisão ──────────────────────────────────────────────────────────
+function DivisionArrow({ px, dir }: { px: (n: number) => number; dir: "right" | "left" }) {
+  return (
+    <svg width={px(22)} height={px(10)} viewBox="0 0 22 10" fill="none"
+      data-testid="distribution-arrow" data-direction={dir}
+      style={{ transform: dir === "left" ? "scaleX(-1)" : undefined, display: "block" }}>
+      <path d="M1 5 L21 5 M15 1.5 L21 5 L15 8.5" stroke="#7A7494" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 // ── Character block ───────────────────────────────────────────────────────────
 function CharacterBlock({
-  nameA, nameB, coinA, coinB, distributorIsA, circleSize = 44, bubble,
-  transferring = false, transferCount = 0,
+  nameA, nameB, coinA, coinB, distributorIsA, circleSize = 44,
+  transferring = false, transferCount = 0, maxA, maxB, lossCaption = null,
 }: {
   nameA: string; nameB: string; coinA: number; coinB: number;
-  distributorIsA: boolean; circleSize?: number; bubble?: string | null;
+  distributorIsA: boolean; circleSize?: number;
   transferring?: boolean; transferCount?: number;
+  /** Maior quantidade que cada pilha terá nesta história. Fixa o número de
+      colunas e a base da pilha, para ela só perder (ou ganhar) moedas pelo topo. */
+  maxA?: number; maxB?: number;
+  /** Frase do Cartão 4 ("Lucas perdeu 8 moedas"), ou null. */
+  lossCaption?: string | null;
 }) {
   // Tudo no bloco escala a partir do retrato: mudar circleSize redimensiona
   // moedas, numeros, nomes e seta juntos, sem numeros magicos espalhados.
@@ -317,6 +334,32 @@ function CharacterBlock({
   const widestPile = widestPileCols * pileDot + (widestPileCols - 1) * pileGap;
   const rowGap = Math.max(px(42), px(8) + widestPile + px(6));
 
+  // As pilhas esvaziam sempre de cima para baixo, como as das laterais (item 6
+  // da Luiza, 07/10). Para isso cada pilha tem, na história inteira, o mesmo
+  // número de colunas e a mesma base: uma caixa do tamanho da pilha mais cheia
+  // que ela vai ter, centralizada no retrato, com as moedas apoiadas embaixo.
+  // A grade é virada (scaleY(-1)), então a fileira incompleta fica no topo e
+  // quem perde moedas perde as de cima. Antes as colunas mudavam com a
+  // quantidade e a pilha inteira se rearrumava.
+  const dims = (n: number) => {
+    const m = Math.max(1, Math.min(n, PILE_MAX_DOTS));
+    const cols = pileCols(m);
+    const rows = Math.ceil(m / cols);
+    return { cols, w: cols * pileDot + (cols - 1) * pileGap, h: rows * pileDot + (rows - 1) * pileGap };
+  };
+  const boxA = dims(Math.max(maxA ?? coinA, coinA));
+  const boxB = dims(Math.max(maxB ?? coinB, coinB));
+  // As duas pilhas dividem a mesma base: a caixa tem a altura da mais alta das
+  // duas, centralizada no retrato, então as moedas dos dois lados ficam
+  // apoiadas na mesma linha.
+  const boxH = Math.max(boxA.h, boxB.h);
+  const gridH = (n: number, cols: number) => {
+    const m = Math.min(n, PILE_MAX_DOTS);
+    if (m <= 0) return 0;
+    const rows = Math.ceil(m / Math.min(cols, m));
+    return rows * pileDot + (rows - 1) * pileGap;
+  };
+
   // O voo das moedas e medido do DOM em vez de calculado a mao: assim ele
   // continua certo se o tamanho do retrato, a pilha ou o espacamento mudarem.
   const rowRef = useRef<HTMLDivElement>(null);
@@ -339,55 +382,55 @@ function CharacterBlock({
 
     const dot = pileDot, gap = pileGap;
     const n = Math.min(transferCount, PILE_MAX_DOTS);
-    // Mesmo número de colunas que a CoinDotGrid vai desenhar no destino.
-    const cols = Math.min(pileCols(n), n);
-    const rows = Math.ceil(n / cols);
-    const width = cols * dot + (cols - 1) * gap;
-    // A pilha do lado esquerdo é ancorada pela borda esquerda (cresce para a
-    // direita, rumo ao centro); a do lado direito, pela borda direita (cresce
-    // para a esquerda). Nas duas, o centro vertical é o do retrato.
-    const toLeft = distributorIsA ? rt.left - r.left - width : rt.left - r.left;
-    const toTop = rt.top - r.top - (rows * dot + (rows - 1) * gap) / 2;
-    // Saem do meio da pilha do distribuidor.
+    // Mesmas colunas e mesma base que a pilha de destino vai desenhar: as
+    // moedas pousam de baixo para cima, na ordem da grade virada.
+    const destCols = (distributorIsA ? boxB : boxA).cols;
+    const cols = Math.min(destCols, n);
+    // As duas pilhas encostam no lado do retrato. A da direita é espelhada
+    // também na horizontal, então a fileira incompleta fica junto do retrato
+    // nos dois lados e a moeda 0 é a do canto de baixo, junto do retrato.
+    const xOf = (c: number) => distributorIsA
+      ? rt.right - r.left - (c + 1) * dot - c * gap
+      : rt.left - r.left + c * (dot + gap);
+    const destBottom = rt.bottom - r.top;
+    // Saem do topo da pilha de quem divide.
+    const fromCount = distributorIsA ? coinA : coinB;
+    const fromCols = (distributorIsA ? boxA : boxB).cols;
     const fromCx = rf.left - r.left + rf.width / 2 - dot / 2;
-    const fromCy = rf.top - r.top + rf.height / 2 - dot / 2;
+    const fromCy = rf.bottom - r.top - gridH(fromCount, fromCols) - dot;
 
     setFlight(Array.from({ length: n }, (_, i) => ({
       x0: fromCx, y0: fromCy,
-      x1: toLeft + (i % cols) * (dot + gap),
-      y1: toTop + Math.floor(i / cols) * (dot + gap),
+      x1: xOf(i % cols),
+      y1: destBottom - Math.floor(i / cols) * (dot + gap) - dot,
     })));
   }, [transferring, transferCount, circleSize, distributorIsA]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="flex flex-col items-center" style={{ gap: px(6) }}>
-      <div ref={rowRef} className="flex items-start" style={{ gap: rowGap, position: "relative" }}>
+    <div className="flex flex-col items-stretch w-full" style={{ gap: px(6) }}>
+      {/* O cartão ocupa a largura da coluna (a mesma da pergunta e dos botões,
+          27/11): os personagens vão para as pontas e os vãos crescem, mas nunca
+          ficam menores que rowGap, que cabe a maior pilha possível (bug B2). */}
+      <div ref={rowRef} className="flex items-start w-full" style={{ position: "relative" }}>
+        {/* A frase do Cartão 4 (Projeto4: "[D] perdeu [x] moeda(s)"), centralizada
+            no cartão, abaixo da seta, na linha dos nomes. Nunca encosta nas
+            pilhas: desce o que for preciso para ficar px(3) abaixo da base delas.
+            A seta continua visível. */}
+        <div className="absolute left-0 right-0 flex justify-center pointer-events-none"
+          style={{ top: Math.max(circleSize + 4, Math.round(circleSize / 2 + boxH / 2) + px(3)), zIndex: 5 }}>
+          <AnimatePresence>
+            {lossCaption && (
+              <Tag key="cap" tone="loss" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
+                {lossCaption}
+              </Tag>
+            )}
+          </AnimatePresence>
+        </div>
         {/* Lado A (esquerda do cartão) */}
         <div className="flex flex-col items-center gap-0.5"
           data-testid="character-left" data-name={nameA}
           data-role={distributorIsA ? "distributor" : "receptor"}>
           <div style={{ position: "relative" }}>
-            <AnimatePresence>
-              {distributorIsA && bubble && (
-                <motion.div
-                  key="bubble-a"
-                  data-testid="distributor-bubble"
-                  initial={{ opacity: 0, y: -4, scale: 0.9 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="flex items-center gap-1.5 rounded-xl"
-                  style={{
-                    padding: `${px(2)}px ${px(4)}px`,
-                    backgroundColor: "#FFF0F0", border: "2px solid #FF4B4B",
-                    position: "absolute", bottom: "calc(100% - 12px)", left: 0,
-                    zIndex: 10, whiteSpace: "nowrap", pointerEvents: "none",
-                  }}
-                >
-                  <span style={{ fontSize: px(6) }}>❌</span>
-                  <span className="font-nunito font-black" style={{ fontSize: px(7), color: "#CC0000" }}>{bubble}</span>
-                </motion.div>
-              )}
-            </AnimatePresence>
             <CharacterCircle name={nameA} size={circleSize} isDistributor={distributorIsA} />
             {/* Moedas a direita do retrato, viradas para o centro do cartao.
                 Absolutas de proposito: assim nao deslocam o nome, que segue
@@ -396,78 +439,59 @@ function CharacterBlock({
               style={{
                 position: "absolute", left: `calc(100% + ${px(8)}px)`,
                 top: "50%", transform: "translateY(-50%)", pointerEvents: "none",
+                width: boxA.w, height: boxH,
+                display: "flex", alignItems: "flex-end", justifyContent: "flex-start",
               }}
               ref={pileARef}
               data-testid="coin-pile-left"
             >
-              <CoinDotGrid count={coinA} maxDots={PILE_MAX_DOTS} dotSize={pileDot}
-                cols={pileCols(coinA)} gap={pileGap} />
+              <div style={{ transform: "scaleY(-1)" }}>
+                <CoinDotGrid count={coinA} maxDots={PILE_MAX_DOTS} dotSize={pileDot}
+                  cols={boxA.cols} gap={pileGap} />
+              </div>
             </div>
           </div>
           {/* px(6)→px(8) e px(9)→px(11): frases e números maiores sob os
               personagens (item 3 da Luiza, 07/10). */}
-          <span className="font-nunito font-bold" style={{ fontSize: px(8), color: "#3C3C3C" }}>{nameA}</span>
-          <span className="font-nunito font-black" style={{ fontSize: px(11), color: "#58CC02", lineHeight: 1 }}
+          <span className="font-nunito font-bold" style={{ fontSize: px(8), color: "#3B3850" }}>{nameA}</span>
+          <span className="font-nunito font-black" style={{ fontSize: px(11), color: NUMBER_COLOR, lineHeight: 1 }}
             data-testid="coin-count-left">
             {coinA}
           </span>
         </div>
 
+        <div className="flex-1" style={{ minWidth: rowGap }} aria-hidden />
         {/* Arrow */}
-        <div className="flex-shrink-0" style={{ marginTop: Math.round(circleSize / 2) - px(5) }}>
-          <svg width={px(22)} height={px(10)} viewBox="0 0 22 10" fill="none"
-            data-testid="distribution-arrow" data-direction={distributorIsA ? "right" : "left"}>
-            <path
-              d={distributorIsA
-                ? "M1 5 L21 5 M15 1.5 L21 5 L15 8.5"
-                : "M21 5 L1 5 M7 1.5 L1 5 L7 8.5"}
-              stroke="#1CB0F6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-            />
-          </svg>
+        <div className="flex-shrink-0" style={{ marginTop: Math.round(circleSize / 2) - px(5)}}>
+          <DivisionArrow px={px} dir={distributorIsA ? "right" : "left"} />
         </div>
+        <div className="flex-1" style={{ minWidth: rowGap }} aria-hidden />
 
         {/* Lado B (direita do cartão) */}
         <div className="flex flex-col items-center gap-0.5"
           data-testid="character-right" data-name={nameB}
           data-role={distributorIsA ? "receptor" : "distributor"}>
           <div style={{ position: "relative" }}>
-            <AnimatePresence>
-              {!distributorIsA && bubble && (
-                <motion.div
-                  key="bubble-b"
-                  data-testid="distributor-bubble"
-                  initial={{ opacity: 0, y: -4, scale: 0.9 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="flex items-center gap-1.5 rounded-xl"
-                  style={{
-                    padding: `${px(2)}px ${px(4)}px`,
-                    backgroundColor: "#FFF0F0", border: "2px solid #FF4B4B",
-                    position: "absolute", bottom: "calc(100% - 12px)", right: 0,
-                    zIndex: 10, whiteSpace: "nowrap", pointerEvents: "none",
-                  }}
-                >
-                  <span style={{ fontSize: px(6) }}>❌</span>
-                  <span className="font-nunito font-black" style={{ fontSize: px(7), color: "#CC0000" }}>{bubble}</span>
-                </motion.div>
-              )}
-            </AnimatePresence>
             <CharacterCircle name={nameB} size={circleSize} isDistributor={!distributorIsA} />
             {/* Espelhado do lado A: as moedas ficam a esquerda do retrato. */}
             <div
               style={{
                 position: "absolute", right: `calc(100% + ${px(8)}px)`,
                 top: "50%", transform: "translateY(-50%)", pointerEvents: "none",
+                width: boxB.w, height: boxH,
+                display: "flex", alignItems: "flex-end", justifyContent: "flex-end",
               }}
               ref={pileBRef}
               data-testid="coin-pile-right"
             >
-              <CoinDotGrid count={coinB} maxDots={PILE_MAX_DOTS} dotSize={pileDot}
-                cols={pileCols(coinB)} gap={pileGap} />
+              <div style={{ transform: "scale(-1, -1)" }}>
+                <CoinDotGrid count={coinB} maxDots={PILE_MAX_DOTS} dotSize={pileDot}
+                  cols={boxB.cols} gap={pileGap} />
+              </div>
             </div>
           </div>
-          <span className="font-nunito font-bold" style={{ fontSize: px(8), color: "#3C3C3C" }}>{nameB}</span>
-          <span className="font-nunito font-black" style={{ fontSize: px(11), color: "#58CC02", lineHeight: 1 }}
+          <span className="font-nunito font-bold" style={{ fontSize: px(8), color: "#3B3850" }}>{nameB}</span>
+          <span className="font-nunito font-black" style={{ fontSize: px(11), color: NUMBER_COLOR, lineHeight: 1 }}
             data-testid="coin-count-right">
             {coinB}
           </span>
@@ -505,22 +529,25 @@ function CharacterBlock({
   );
 }
 
-// ── Avatar seal ───────────────────────────────────────────────────────────────
-function AvatarSeal({ label, color }: { label: string; color: string }) {
+// ── Selo de quem escolheu ─────────────────────────────────────────────────────
+// Selo sobre o botão: mostra quem escolheu aquela resposta (você e/ou a dupla).
+// V1 (27/11): fundo creme com o nome na cor do jogador — as mesmas cores das
+// plaquinhas das laterais (Você verde, dupla azul). Antes o selo era azul
+// cheio e quase sumia sobre o botão JUSTA (azul sobre azul). Tamanho 11 → 13.
+function AvatarSeal({ label, side }: { label: string; side: "you" | "partner" }) {
+  const color = side === "you" ? "#2F6B00" : "#0B5E99";
   return (
     <motion.span
       initial={{ scale: 0, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
       exit={{ scale: 0, opacity: 0 }}
-      transition={{ type: "spring", stiffness: 360, damping: 20 }}
+      transition={MOTION.pop}
       className="inline-flex items-center font-nunito font-black uppercase rounded-full"
-      // Fonte 8→11 (item 3 da Luiza, 07/10: aumentar o nome dos participantes
-      // em cima dos botões de escolha).
       style={{
-        backgroundColor: color, color: "white",
-        fontSize: 11, padding: "3px 8px",
-        border: "1.5px solid rgba(255,255,255,0.35)",
-        letterSpacing: 0.5, lineHeight: 1.8, flexShrink: 0,
+        backgroundColor: SURFACE, color,
+        fontSize: 13, padding: "2px 9px", lineHeight: 1.6,
+        letterSpacing: 0.4, flexShrink: 0,
+        boxShadow: "0 1px 2px rgba(0,0,0,.18)",
       }}
     >
       {label}
@@ -529,7 +556,7 @@ function AvatarSeal({ label, color }: { label: string; color: string }) {
 }
 
 // ── Decision card ─────────────────────────────────────────────────────────────
-type BtnDef = { value: string; label: string; bg: string; border: string };
+type BtnDef = { value: string; label: string; variant: GameButtonVariant };
 
 function DecisionCard({
   question, buttons, playerChoice, partnerChoice,
@@ -556,13 +583,13 @@ function DecisionCard({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.22 }}
+      transition={MOTION.fade}
       className="flex flex-col gap-2"
     >
       {topButton}
 
-      <div className="rounded-2xl px-6 py-4" style={{ backgroundColor: "#F2F2F2", border: "2px solid #E0E0E0" }}>
-        <p className="font-nunito font-black text-center leading-snug" style={{ fontSize: u(23), color: "#3C3C3C" }}>
+      <div className="px-6 py-3" style={PANEL_STYLE}>
+        <p className="font-nunito font-black text-center leading-snug" style={{ fontSize: u(24), color: "#3B3850" }}>
           {question}
         </p>
       </div>
@@ -572,33 +599,30 @@ function DecisionCard({
           const playerHere = playerChoice === btn.value;
           const partnerHere = partnerChoice === btn.value;
           const neitherHere = !playerHere && !partnerHere;
-          const opacity = playerAnswered && neitherHere ? 0.3 : 1;
+          // Depois da resposta nenhum botão se aperta: o escolhido fica
+          // afundado, o que ficou fora fica apagado e a escolha só da dupla
+          // fica plana, com a cor cheia.
+          const state: GameButtonState = playerHere ? "chosen"
+            : playerAnswered && neitherHere ? "faded"
+            : playerAnswered ? "flat" : "idle";
 
           return (
-            <button
+            <GameButton
               key={btn.value}
+              variant={btn.variant}
+              state={state}
+              unit={u}
               onClick={() => !locked && onChoose(btn.value)}
               disabled={locked}
-              className="font-nunito font-black uppercase text-white flex items-center justify-center gap-1.5"
-              style={{
-                backgroundColor: btn.bg,
-                border: `2px solid ${btn.border}`,
-                borderBottom: `4px solid ${btn.border}`,
-                borderRadius: 12,
-                padding: `${u(12)} 8px`,
-                fontSize: u(19),
-                opacity,
-                cursor: locked ? "default" : "pointer",
-                transition: "opacity 0.2s",
-                minHeight: u(54),
-              }}
+              className="tracking-normal gap-1.5"
+              style={{ padding: `${u(12)} 8px` }}
             >
               {btn.label}
               <AnimatePresence>
-                {playerHere && <AvatarSeal key="V" label="VOCÊ" color="#46A302" />}
-                {partnerHere && <AvatarSeal key="M" label={partnerName.toUpperCase()} color="#1CB0F6" />}
+                {playerHere && <AvatarSeal key="V" label="VOCÊ" side="you" />}
+                {partnerHere && <AvatarSeal key="M" label={partnerName.toUpperCase()} side="partner" />}
               </AnimatePresence>
-            </button>
+            </GameButton>
           );
         })}
       </div>
@@ -611,16 +635,16 @@ function DecisionCard({
             className="flex items-center justify-center gap-1.5"
           >
             <svg width="12" height="13" viewBox="0 0 12 13" fill="none">
-              <circle cx="6" cy="4.5" r="2.8" fill="#AFA99A" />
-              <path d="M0.5 12.5 Q0.5 8.5 6 8.5 Q11.5 8.5 11.5 12.5" stroke="#AFA99A" strokeWidth="1.3" fill="none" strokeLinecap="round" />
+              <circle cx="6" cy="4.5" r="2.8" fill="#545068" />
+              <path d="M0.5 12.5 Q0.5 8.5 6 8.5 Q11.5 8.5 11.5 12.5" stroke="#545068" strokeWidth="1.3" fill="none" strokeLinecap="round" />
             </svg>
-            <span className="font-nunito font-bold" style={{ fontSize: u(14), color: "#AFA99A" }}>
+            <span className="font-nunito font-bold" style={{ fontSize: u(16), color: "#545068" }}>
               {partnerName} respondendo
             </span>
             <div className="flex gap-0.5">
               {[0, 1, 2].map((i) => (
                 <motion.div key={i} className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: "#1CB0F6" }}
-                  animate={{ opacity: [0.3, 1, 0.3] }} transition={{ duration: 1.1, repeat: Infinity, delay: i * 0.22 }} />
+                  animate={{ opacity: [0.3, 1, 0.3] }} transition={{ ...MOTION.loop, delay: i * LOOP_STAGGER }} />
               ))}
             </div>
           </motion.div>
@@ -635,22 +659,14 @@ function DecisionCard({
 // ── Linha de perda ────────────────────────────────────────────────────────────
 function LossRow({ msg }: { msg: string }) {
   return (
-    <motion.div
+    <Tag
+      tone="loss"
       initial={{ opacity: 0, x: -8 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0 }}
-      className="flex items-center gap-2.5 rounded-xl px-4 py-2"
-      style={{ backgroundColor: "#FFF0F0", border: "2px solid #FFCDD2" }}
     >
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-        <circle cx="12" cy="12" r="10" fill="#FF4B4B" opacity="0.15" />
-        <path d="M12 7v5" stroke="#CC0000" strokeWidth="2.5" strokeLinecap="round" />
-        <circle cx="12" cy="16.5" r="1.2" fill="#CC0000" />
-      </svg>
-      <span className="font-nunito font-black" style={{ fontSize: u(18), color: "#CC0000" }}>
-        {msg}
-      </span>
-    </motion.div>
+      {msg}
+    </Tag>
   );
 }
 
@@ -662,7 +678,7 @@ function LossRow({ msg }: { msg: string }) {
 // estável faz só a linha nova animar, sem redesenhar as que já estavam.
 function LossFeedback({ lines }: { lines: { key: string; msg: string }[] }) {
   return (
-    <div className="flex flex-col gap-1 flex-shrink-0">
+    <div className="flex flex-col items-center gap-1 flex-shrink-0">
       <AnimatePresence>
         {lines.map((line) => (
           <LossRow key={line.key} msg={line.msg} />
@@ -685,100 +701,73 @@ const finishedEntering = (def: unknown) =>
 function GroupRewardModal({ amount, piggyBank, onContinue, onButtonShown, disabled = false }: {
   amount: number; piggyBank: number; onContinue: () => void; onButtonShown: () => void; disabled?: boolean;
 }) {
+  const T = translations[PARTICIPANT_LANG];
+  const enter = (delay: number) => ({ initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: { delay } });
   return (
-    <motion.div
-      key="group-reward"
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="absolute inset-0 z-50 flex items-center justify-center px-6"
-      style={{ backgroundColor: "rgba(15,15,15,0.5)", backdropFilter: "blur(2px)" }}
-    >
-      <motion.div
-        initial={{ scale: 0.88, y: 28, opacity: 0 }}
-        animate={{ scale: 1, y: 0, opacity: 1 }}
-        exit={{ scale: 0.92, opacity: 0 }}
-        transition={{ type: "spring", stiffness: 280, damping: 22 }}
-        className="rounded-3xl flex flex-col items-center text-center gap-4 px-8 py-7"
-        style={{ width: "100%", maxWidth: u(380), backgroundColor: "#58CC02", boxShadow: "0 6px 0 #3A9200" }}
-      >
-        <motion.div
-          initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }}
-          transition={{ delay: 0.1, type: "spring", stiffness: 240, damping: 14 }}
-        >
-          <svg viewBox="0 0 64 64" fill="none" style={{ width: u(64), height: u(64) }}>
-            <path d="M20 8 H44 V34 Q44 54 32 56 Q20 54 20 34 Z" fill="#F5C400" stroke="#CE9200" strokeWidth="2.5" strokeLinejoin="round" />
-            <path d="M8 10 Q8 28 20 33" stroke="#CE9200" strokeWidth="3" strokeLinecap="round" fill="none" />
-            <path d="M56 10 Q56 28 44 33" stroke="#CE9200" strokeWidth="3" strokeLinecap="round" fill="none" />
-            <rect x="28" y="56" width="8" height="4" fill="#CE9200" />
-            <rect x="18" y="60" width="28" height="4" rx="2" fill="#CE9200" />
-          </svg>
-        </motion.div>
+    <GameDialog key="group-reward">
+        <div className="w-full flex flex-col items-center gap-4" style={{ padding: `${u(26)} ${u(28)} ${u(24)}` }}>
+          {/* Janela de ganho (27/11): superfície creme como os outros painéis; o
+              verde fica só no selo do troféu e no título — ainda se lê como
+              ganho, sem o bloco de cor saturada. */}
+          <IconBadge icon="trophy" tone="green" iconColor="#E0A800" size={u(96)}
+            initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }}
+            transition={{ ...MOTION.celebrate, delay: 0.1 }} />
+          <motion.p {...enter(0.2)} className="font-nunito font-black" style={{ fontSize: u(26), lineHeight: 1.25, color: "#2F6B00" }}>
+            {T.youWonCoins}
+          </motion.p>
 
-        <motion.p
-          initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
-          className="font-nunito font-black text-white" style={{ fontSize: u(24), lineHeight: 1.3 }}
-        >
-          Vocês ganharam moedas! +{amount}
-        </motion.p>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.35 }}
+            className="flex items-center justify-center gap-3">
+            {Array.from({ length: amount }, (_, i) => (
+              <motion.div key={i} initial={{ scale: 0 }} animate={{ scale: 1 }}
+                transition={{ ...MOTION.celebrate, delay: 0.42 + i * 0.1 }}>
+                <Coin size={u(38)} />
+              </motion.div>
+            ))}
+            <span className="font-nunito font-black" style={{ fontSize: u(30), color: "#6B4200", marginLeft: u(4) }}>+{amount}</span>
+          </motion.div>
 
-        <motion.div
-          initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.35 }}
-          className="flex justify-center gap-3"
-        >
-          {Array.from({ length: amount }, (_, i) => (
-            <motion.div key={i} initial={{ scale: 0 }} animate={{ scale: 1 }}
-              transition={{ delay: 0.42 + i * 0.1, type: "spring" }}>
-              <div style={{ width: u(32), height: u(32), borderRadius: "50%", backgroundColor: "#FFD900", border: "2px solid #CE9200" }} />
-            </motion.div>
-          ))}
-        </motion.div>
+          {/* Mesmo visual do placar do topo: o número que a criança vê aqui é o que vai aparecer lá. */}
+          <Tag tone="group" {...enter(0.6)}>{T.groupCoins}: {piggyBank}</Tag>
 
-        <motion.div
-          initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }}
-          className="rounded-2xl px-6 py-2.5" style={{ backgroundColor: "white" }}
-        >
-          <p className="font-nunito font-bold" style={{ color: "#1CB0F6", fontSize: u(16) }}>
-            Moedas do grupo: {piggyBank}
-          </p>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.75 }}
-          onAnimationComplete={(def) => { if (finishedEntering(def)) onButtonShown(); }}
-          style={{ width: "100%", maxWidth: u(300) }}
-        >
-          <button
-            onClick={onContinue}
-            disabled={disabled}
-            className="w-full font-nunito font-black rounded-2xl py-3"
-            style={{
-              backgroundColor: "#FFD900", color: "#7A5800",
-              border: "2px solid #CE9200", borderBottom: "4px solid #CE9200", fontSize: u(18),
-              opacity: disabled ? 0.6 : 1,
-            }}
+          <motion.div {...enter(0.75)}
+            onAnimationComplete={(def) => { if (finishedEntering(def)) onButtonShown(); }}
+            style={{ width: "100%", marginTop: u(4) }}
           >
-            Ver a próxima história
-          </button>
-        </motion.div>
-      </motion.div>
-    </motion.div>
+            <GameButton variant="yellow" unit={u} onClick={onContinue} disabled={disabled}
+              state={disabled ? "dimmed" : "idle"} className="w-full">
+              {T.nextStory}
+            </GameButton>
+          </motion.div>
+        </div>
+    </GameDialog>
   );
 }
 
 // ── Tela cheia simples (espera, fim, erro) ────────────────────────────────────
-function FullScreenNotice({ title, message, action }: {
-  title: string; message?: string; action?: React.ReactNode;
+// Fundo igual ao do jogo (H6) e textos legíveis para a criança (H5, 27/11):
+// título 24 px, mensagem 18 px com contraste ≥4,5. `detail` é o texto técnico
+// do erro (ex.: "Failed to fetch"), pequeno e discreto, só para a pesquisadora.
+function FullScreenNotice({ title, message, detail, action, icon }: {
+  title: string; message?: string; detail?: string; action?: React.ReactNode; icon?: React.ReactNode;
 }) {
   return (
-    <div className="h-full flex flex-col items-center justify-center gap-4 px-6 text-center" style={{ backgroundColor: "#F5F2EB" }}>
-      <h2 className="font-nunito font-black" style={{ fontSize: 20, color: "#3C3C3C" }}>{title}</h2>
-      {message && <p className="font-nunito font-bold" style={{ fontSize: 14, color: "#8B8B8B" }}>{message}</p>}
+    <div className="h-full flex flex-col items-center justify-center gap-4 px-6 text-center" style={{ background: GAME_BG }}>
+      {icon}
+      <h2 className="font-nunito font-black" style={{ fontSize: 34, color: "#3B3850", lineHeight: 1.15 }}>{title}</h2>
+      {message && <p className="font-nunito font-bold" style={{ fontSize: 18, color: "#545068", maxWidth: 520 }}>{message}</p>}
       <div className="flex gap-2">
         {[0, 1, 2].map((i) => (
-          <motion.div key={i} className="w-2 h-2 rounded-full" style={{ backgroundColor: "#FFD900" }}
-            animate={{ opacity: [0.3, 1, 0.3] }} transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.2 }} />
+          <motion.div key={i} className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: "#B7AFD3" }}
+            animate={{ opacity: [0.3, 1, 0.3] }} transition={{ ...MOTION.loop, delay: i * LOOP_STAGGER }} />
         ))}
       </div>
       {action}
+      {detail && (
+        <p className="font-nunito" data-testid="error-detail" style={{ fontSize: 12, color: "#6A6680", marginTop: 8 }}>
+          Detalhe: {detail}
+        </p>
+      )}
     </div>
   );
 }
@@ -788,7 +777,8 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
   const {
     state, error, isLoading, isSubmitting,
     storyShownStatus, nextStoryAvailableStatus,
-    refresh, submitJudgment, submitPunishment, acknowledgeResult,
+    refresh, retryQuery, canAutoRetry,
+    submitJudgment, submitPunishment, acknowledgeResult,
     markStoryShown, markNextStoryAvailable,
   } = useParticipantState(token);
   const ui = useUiScale();
@@ -988,6 +978,27 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
   const resultFeedbackDone = isResult && !!attemptId
     && (noticeShownAt.end != null || onlyEndNotice);
 
+  // ── Números em sincronia com os avisos (bug B1 / V2) ───────────────────────
+  // O servidor manda o saldo da última tentativa resolvida: antes da resolução
+  // ele ainda não tem a perda desta tentativa, e no resultado já tem tudo de uma
+  // vez. A tela parte do saldo de ANTES desta tentativa e aplica cada diferença
+  // só quando o aviso que a explica entra:
+  //   - "Você perdeu"          → a minha pilha desce;
+  //   - "{parceiro} perdeu"    → a pilha dele desce;
+  //   - balão do distribuidor  → a pilha do personagem cai (abaixo);
+  //   - fim da fila / janela   → as moedas do grupo sobem.
+  // Recarregar no meio do resultado zera os avisos e a fila recomeça do saldo
+  // de antes, sem desconto em dobro. `balances` continua sendo o valor do
+  // servidor (tela final e CSV).
+  const partnerCost = partner?.punishment === "Punish" ? 1 : 0;
+  const ownCost = isResult ? result.ownIndividualCost : PUNISH_COST_TO_SELF;
+  const preOwn = isResult ? (balances?.ownCoins ?? 0) + result.ownIndividualCost : (balances?.ownCoins ?? 0);
+  const prePartner = isResult ? (balances?.partnerCoins ?? 0) + partnerCost : (balances?.partnerCoins ?? 0);
+  const preGroup = isResult ? (balances?.groupCoins ?? 0) - result.culturalConsequence : (balances?.groupCoins ?? 0);
+  const shownOwnCoins = preOwn - (noticeShownAt.own != null && ownLossValid ? ownCost : 0);
+  const shownPartnerCoins = prePartner - (noticeShownAt.partner != null && partnerCost > 0 ? partnerCost : 0);
+  const shownGroupCoins = preGroup + (isResult && resultFeedbackDone ? result.culturalConsequence : 0);
+
   // storyShownAt: a história completa (divisão final) está na tela e a criança
   // já pode julgá-la. Não vale no "Ver história" nem durante a animação; e se
   // ela já julgou (voltou depois de um refresh), não se cria registro tardio.
@@ -1013,12 +1024,23 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
   const judgmentBlocked = !own?.judgment && storyShownStatus !== "done";
   const advanceBlocked = nextStoryAvailableStatus !== "done";
 
+  // Nova tentativa automática enquanto a tela de erro estiver aberta (H5, 27/11).
+  // Caso típico: o servidor estava dormindo e a primeira consulta falhou com
+  // "Failed to fetch". Só consulta (GET); nunca reenvia uma resposta da criança.
+  useEffect(() => {
+    if (!error || !canAutoRetry) return;
+    const timer = setInterval(() => { void retryQuery(); }, ERROR_AUTO_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [error, canAutoRetry, retryQuery]);
+
   // ── Estados que ocupam a tela inteira ──────────────────────────────────────
   if (error) {
     return <FullScreenNotice
-      title="Não consegui falar com o jogo"
-      message={error}
-      action={<GameButton onClick={() => void refresh()}>Tentar de novo</GameButton>}
+      title={T.errorTitle}
+      icon={<IconBadge icon="loss" tone="neutral" />}
+      message={canAutoRetry ? T.errorRetrying : T.errorManual}
+      detail={error}
+      action={<GameButton variant="green" onClick={() => void refresh()}>{T.tryAgain}</GameButton>}
     />;
   }
   if (isLoading || !state || !balances) {
@@ -1028,36 +1050,31 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
     return <PartnerWaiting partnerName={partnerName} partnerReady={partnerPresent} t={T} />;
   }
   if (stage === "COMPLETED") {
+    // Tela final no mesmo padrão das outras (revisão de consistência, 27/11):
+    // fundo do jogo, painel claro, troféu dos ícones do jogo e textos ≥16 px.
     return (
-      <div className="h-full flex flex-col items-center justify-center gap-5 px-6 text-center" style={{ backgroundColor: "#58CC02" }}>
-        <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }}
-          transition={{ delay: 0.1, type: "spring", stiffness: 240, damping: 14 }}>
-          <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
-            <path d="M20 8 H44 V34 Q44 54 32 56 Q20 54 20 34 Z" fill="#F5C400" stroke="#CE9200" strokeWidth="2.5" strokeLinejoin="round" />
-            <path d="M8 10 Q8 28 20 33" stroke="#CE9200" strokeWidth="3" strokeLinecap="round" fill="none" />
-            <path d="M56 10 Q56 28 44 33" stroke="#CE9200" strokeWidth="3" strokeLinecap="round" fill="none" />
-            <rect x="28" y="56" width="8" height="4" fill="#CE9200" />
-            <rect x="18" y="60" width="28" height="4" rx="2" fill="#CE9200" />
-          </svg>
-        </motion.div>
-        <p className="font-nunito font-black text-white" style={{ fontSize: 22 }}>Você terminou!</p>
-        <div className="rounded-2xl px-6 py-3 flex gap-6" style={{ backgroundColor: "white" }}>
-          <div>
+      <div className="h-full flex flex-col items-center justify-center gap-5 px-6 text-center"
+        style={{ background: GAME_BG }}>
+        <IconBadge icon="trophy" tone="green" iconColor="#E0A800"
+          initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }}
+          transition={{ ...MOTION.celebrate, delay: 0.1 }} />
+        <h1 className="font-nunito font-black" style={{ fontSize: 34, color: "#3B3850", lineHeight: 1.1 }}>{T.youFinished}</h1>
+        <div className="flex gap-10 px-10 py-5" style={PANEL_STYLE}>
+          <div className="flex flex-col items-center gap-1">
             {/* TEXTO-05: "Suas moedas (nome)" — o nome confirma para a criança
                 (e para a pesquisadora ao lado) de quem é o placar. */}
-            <p className="font-nunito font-bold" style={{ color: "#8A7A52", fontSize: 11 }} data-testid="final-own-label">
-              SUAS MOEDAS{ownName ? ` (${ownName.toUpperCase()})` : ""}
+            <p className="font-nunito font-bold" style={{ color: "#545068", fontSize: 16 }} data-testid="final-own-label">
+              {T.yourCoins}{ownName ? ` (${ownName})` : ""}
             </p>
-            <p className="font-nunito font-black" style={{ color: "#58CC02", fontSize: 22 }}>{balances.ownCoins}</p>
+            <p className="font-nunito font-black" style={{ color: "#2F6B00", fontSize: 36, lineHeight: 1 }}>{balances.ownCoins}</p>
           </div>
-          <div>
-            {/* "Moedas do grupo", o mesmo rótulo da faixa do topo (item 9 da
-                Luiza, 26/10). Antes "COFRINHO DA DUPLA". */}
-            <p className="font-nunito font-bold" style={{ color: "#8A7A52", fontSize: 11 }}>MOEDAS DO GRUPO</p>
-            <p className="font-nunito font-black" style={{ color: "#1CB0F6", fontSize: 22 }}>{balances.groupCoins}</p>
+          <div className="flex flex-col items-center gap-1">
+            {/* "Moedas do grupo", o mesmo rótulo do placar do topo (item 9 da Luiza, 26/10). */}
+            <p className="font-nunito font-bold" style={{ color: "#545068", fontSize: 16 }}>{T.groupCoins}</p>
+            <p className="font-nunito font-black" style={{ color: "#6B4200", fontSize: 36, lineHeight: 1 }}>{balances.groupCoins}</p>
           </div>
         </div>
-        <p className="font-nunito font-bold text-white" style={{ fontSize: 14 }}>Avise a pesquisadora.</p>
+        <p className="font-nunito font-bold" style={{ fontSize: 18, color: "#545068" }}>{T.tellResearcher}</p>
       </div>
     );
   }
@@ -1097,9 +1114,10 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
   } else if (shownPrelude === "transferring") {
     // O distribuidor ja fica com a parte dele; as que faltam estao voando.
     distributorCoins = attempt.distributorDistribution; receptorCoins = 0;
-  } else if (result?.distributorResult) {
+  } else if (result?.distributorResult && noticeShownAt.bubble != null) {
     // Punido: a pilha de quem dividiu fica com o que sobrou, como no cartão
-    // original ("Lucas perdeu 8 moedas" com 4 na frente dele).
+    // original ("Lucas perdeu 8 moedas" com 4 na frente dele). Só quando o
+    // aviso do Cartão 4 entra, e não na chegada do resultado (bug B1).
     distributorCoins = result.distributorResult.finalCoins;
   }
   const displayCoinA = distributorIsA ? distributorCoins : receptorCoins;
@@ -1107,7 +1125,7 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
 
   // O balão entra na vez dele na fila de avisos, não junto com o resultado.
   const distributorBubble = isResult && noticeShownAt.bubble != null && result?.distributorResult
-    ? `${result.distributorResult.character} perdeu ${moedas(result.distributorResult.coinsLost)}`
+    ? { name: result.distributorResult.character, lost: moedas(result.distributorResult.coinsLost) }
     : null;
 
   // Durante a fila o cartão da punição continua na tela com as linhas de perda.
@@ -1120,31 +1138,35 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
         && !(resultFeedbackDone && !earnedCoins));
 
   return (
-    <div className="h-full flex flex-col relative" style={{ backgroundColor: "#F5F2EB", ["--ui" as string]: ui }}>
+    <div className="h-full flex flex-col relative" style={{ background: GAME_BG, ["--ui" as string]: ui }}>
 
-      <PiggyBankCounter count={balances.groupCoins} label={T.together} />
+      <PiggyBankCounter count={shownGroupCoins} label={T.groupCoins} />
 
       <div className="flex-1 flex min-h-0">
 
-        <SidebarCoins count={balances.ownCoins} label="VOCÊ" flash={coinLostFlash} align="left" />
+        <SidebarCoins count={shownOwnCoins} label="Você" flash={coinLostFlash} align="left" />
 
         {/* Coluna central com largura máxima: em tela larga os botões não esticam
             de borda a borda, e a história fica no centro do campo de visão. */}
         <div
-          className="flex-1 flex flex-col min-h-0 px-10 pt-7 pb-4 gap-3 w-full mx-auto"
+          className="flex-1 flex flex-col min-h-0 px-10 pb-2 gap-2 w-full mx-auto"
           // "safe center": centraliza quando sobra altura e volta a alinhar no
           // topo se um dia a tela for baixa demais, sem cortar o personagem.
-          style={{ maxWidth: u(1000), justifyContent: "safe center" }}
+          // Alinhamento (27/11): a coluna começa no mesmo topo das laterais
+          // (24 px abaixo do placar), em todas as alturas de tela. Esses 24 px
+          // também deixam o aviso "X perdeu N moedas" (que sobe 18 px acima do
+          // cartão) livre do placar.
+          style={{ maxWidth: u(1000), justifyContent: "flex-start", paddingTop: 24 }}
         >
 
           {/* Character block — escondido na tela de abertura */}
           {shownPrelude !== "intro" && (
-            <div className="flex flex-col items-center gap-1 flex-shrink-0">
+            <div className="flex flex-col items-stretch gap-1 flex-shrink-0">
               <motion.div
                 initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="flex flex-col items-center gap-2 rounded-2xl flex-shrink-0"
-                style={{ backgroundColor: "#EDE8DC", padding: "22px 28px 16px", overflow: "visible" }}
+                className="flex flex-col items-stretch gap-2 rounded-2xl flex-shrink-0"
+                style={{ ...PANEL_STYLE, position: "relative", padding: "20px 48px 10px", overflow: "visible" }}
               >
                 <CharacterBlock
                   nameA={nameA}
@@ -1152,10 +1174,12 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
                   coinA={displayCoinA}
                   coinB={displayCoinB}
                   distributorIsA={distributorIsA}
-                  circleSize={Math.round(144 * ui)}
-                  bubble={distributorBubble}
+                  circleSize={Math.round(160 * ui)}
                   transferring={shownPrelude === "transferring"}
                   transferCount={attempt.receptorDistribution}
+                  maxA={distributorIsA ? total : attempt.receptorDistribution}
+                  maxB={distributorIsA ? attempt.receptorDistribution : total}
+                  lossCaption={distributorBubble ? `${distributorBubble.name} perdeu ${distributorBubble.lost}` : null}
                 />
               </motion.div>
             </div>
@@ -1171,13 +1195,8 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
                   initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
                   className="h-full flex items-center justify-center"
                 >
-                  <GameButton variant="primary" size="lg" onClick={() => setPrelude("dividing")} className="shadow-lg px-8">
-                    <span className="flex items-center gap-2" style={{ fontSize: u(20) }}>
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                        <path d="M8 5l8 7-8 7V5z" fill="currentColor" />
-                      </svg>
-                      {T.seeStory}
-                    </span>
+                  <GameButton variant="green" unit={u} onClick={() => setPrelude("dividing")} style={{ padding: `${u(12)} ${u(32)}` }}>
+                    {T.seeStory}
                   </GameButton>
                 </motion.div>
               )}
@@ -1192,16 +1211,7 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
                       a mesma borda do cartão da pergunta, sem a borda inferior
                       mais grossa que dá cara de botão. Antes amarelo, igual ao
                       "Repetir história", que é clicável. */}
-                  <div
-                    className="font-nunito font-black rounded-2xl select-none"
-                    data-testid="divide-cue"
-                    style={{
-                      backgroundColor: "#FFFFFF", color: "#3C3C3C", padding: `${u(8)} ${u(22)}`,
-                      border: "2px solid #E0E0E0", fontSize: u(17),
-                    }}
-                  >
-                    Hora de Dividir
-                  </div>
+                  <Tag data-testid="divide-cue">{T.distributingLabel}</Tag>
                 </motion.div>
               )}
 
@@ -1209,11 +1219,9 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
                 <motion.div
                   key="transferindo"
                   initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                  className="flex items-center justify-center"
+                  className="flex items-center justify-center pt-1"
                 >
-                  <span className="font-nunito font-bold" style={{ fontSize: u(15), color: "#AFA99A" }}>
-                    Dividindo...
-                  </span>
+                  <Tag>{T.dividing}</Tag>
                 </motion.div>
               )}
 
@@ -1226,8 +1234,8 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
                   key="justice"
                   question={T.justiceQuestion}
                   buttons={[
-                    { value: "Just",   label: T.just,   bg: "#1CB0F6", border: "#1899D6" },
-                    { value: "Unjust", label: T.unjust, bg: "#0069A8", border: "#005080" },
+                    { value: "Just",   label: T.just,   variant: "blue" },
+                    { value: "Unjust", label: T.unjust, variant: "blue-dark" },
                   ]}
                   playerChoice={judged}
                   partnerChoice={partner?.judgment ?? null}
@@ -1237,16 +1245,9 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
                   topButton={
                     !judged ? (
                       <div className="flex justify-center">
-                        <button
-                          onClick={() => setPrelude("dividing")}
-                          className="font-nunito font-black rounded-2xl"
-                          style={{
-                            backgroundColor: "#FFD900", color: "#7A5800", padding: `${u(6)} ${u(18)}`,
-                            border: "2px solid #CE9200", borderBottom: "3px solid #CE9200", fontSize: u(15),
-                          }}
-                        >
-                          Repetir história
-                        </button>
+                        <GameButton variant="yellow" size="secondary" unit={u} onClick={() => setPrelude("dividing")}>
+                          {T.replayStory}
+                        </GameButton>
                       </div>
                     ) : undefined
                   }
@@ -1262,8 +1263,10 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
                   <DecisionCard
                     question={T.punishQuestion(distributorName, attempt.punishmentLoss)}
                     buttons={[
-                      { value: "Punish",   label: "SIM", bg: "#58CC02", border: "#46A302" },
-                      { value: "NoPunish", label: "NÃO", bg: "#FF4B4B", border: "#CC3939" },
+                      // Textos de game-i18n.ts (V4: antes escritos direto aqui, e
+                      // numa sessão em norueguês apareceriam em português).
+                      { value: "Punish",   label: T.yes.toUpperCase(), variant: "green" },
+                      { value: "NoPunish", label: T.no.toUpperCase(), variant: "red" },
                     ]}
                     playerChoice={punished}
                     partnerChoice={partner?.punishment ?? null}
@@ -1294,18 +1297,12 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
                 >
                   {/* Sem a frase "Nesta história a dupla não ganhou moedas" —
                       removida a pedido da Luiza (item 5, 07/10). */}
-                  <button
-                    onClick={advanceToNextStory}
+                  <GameButton variant="yellow" unit={u} onClick={advanceToNextStory}
                     disabled={isSubmitting || advanceBlocked}
-                    className="font-nunito font-black rounded-2xl"
-                    style={{
-                      backgroundColor: "#FFD900", color: "#7A5800", padding: `${u(12)} ${u(30)}`,
-                      border: "2px solid #CE9200", borderBottom: "4px solid #CE9200", fontSize: u(18),
-                      opacity: isSubmitting || advanceBlocked ? 0.6 : 1,
-                    }}
-                  >
-                    Ver a próxima história
-                  </button>
+                    state={isSubmitting || advanceBlocked ? "dimmed" : "idle"}
+                    style={{ padding: `${u(12)} ${u(30)}` }}>
+                    {T.nextStory}
+                  </GameButton>
                 </motion.div>
               )}
 
@@ -1316,13 +1313,13 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
                   className="flex flex-col items-center justify-center gap-2 flex-1"
                 >
                   {/* Só "Esperando {nome}" (item 12 da Luiza, 07/10). */}
-                  <span className="font-nunito font-bold" style={{ fontSize: u(16), color: "#AFA99A" }}>
+                  <span className="font-nunito font-bold" style={{ fontSize: u(16), color: "#545068" }}>
                     Esperando {partnerName}
                   </span>
                   <div className="flex gap-1">
                     {[0, 1, 2].map((i) => (
                       <motion.div key={i} className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: "#1CB0F6" }}
-                        animate={{ opacity: [0.3, 1, 0.3] }} transition={{ duration: 1.1, repeat: Infinity, delay: i * 0.22 }} />
+                        animate={{ opacity: [0.3, 1, 0.3] }} transition={{ ...MOTION.loop, delay: i * LOOP_STAGGER }} />
                     ))}
                   </div>
                 </motion.div>
@@ -1333,7 +1330,7 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
 
         </div>
 
-        <SidebarCoins count={balances.partnerCoins} label={partnerName} align="right" />
+        <SidebarCoins count={shownPartnerCoins} label={partnerName} align="right" />
 
       </div>
 
@@ -1353,45 +1350,27 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
       {/* Parceiro desconectado — sinal real (secondsSinceSeen), some sozinho quando ele volta */}
       <AnimatePresence>
         {partnerDisconnected && (
-          <motion.div
-            key="partner-disconnected"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 z-[60] flex items-center justify-center px-5"
-            style={{ backgroundColor: "rgba(15,15,15,0.82)", backdropFilter: "blur(4px)" }}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 300, damping: 22 }}
-              className="bg-white rounded-3xl p-8 text-center shadow-2xl flex flex-col items-center gap-4"
-              style={{ maxWidth: 340, width: "90%" }}
-            >
-              <div className="w-14 h-14 rounded-full flex items-center justify-center" style={{ backgroundColor: "#FFF0F0" }}>
-                <svg width="28" height="28" viewBox="0 0 40 40" fill="none">
-                  <circle cx="20" cy="20" r="18" fill="#FF4B4B" opacity="0.15" />
-                  <circle cx="20" cy="20" r="7" stroke="#FF4B4B" strokeWidth="2.5" fill="none" />
-                  <path d="M8 8 L32 32" stroke="#FF4B4B" strokeWidth="2.5" strokeLinecap="round" />
-                </svg>
-              </div>
-              <div>
-                <h2 className="font-nunito font-black text-xl mb-1" style={{ color: "#3C3C3C" }}>
+          // A dupla saiu: não é culpa da criança nem perda, então a janela usa
+          // tom neutro (lavanda), sem o vermelho de perda.
+          <GameDialog key="partner-disconnected" zIndex={60} maxWidth={400}>
+            <div className="flex flex-col items-center gap-4 p-8">
+              <IconBadge icon="loss" tone="neutral" size={72} />
+              <div className="flex flex-col gap-1">
+                <h2 className="font-nunito font-black" style={{ fontSize: 24, color: "#3B3850", lineHeight: 1.2 }}>
                   {partnerAwayTitle(partnerName)}
                 </h2>
-                <p className="font-nunito font-bold text-sm" style={{ color: "#8B8B8B" }}>
+                <p className="font-nunito font-bold" style={{ fontSize: 18, color: "#545068" }}>
                   {partnerAwayBody(partnerName)}
                 </p>
               </div>
               <div className="flex gap-2" aria-hidden>
                 {[0, 1, 2].map((i) => (
-                  <motion.div key={i} className="w-2 h-2 rounded-full" style={{ backgroundColor: "#FF4B4B" }}
-                    animate={{ opacity: [0.3, 1, 0.3] }} transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.2 }} />
+                  <motion.div key={i} className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: "#B7AFD3" }}
+                    animate={{ opacity: [0.3, 1, 0.3] }} transition={{ ...MOTION.loop, delay: i * LOOP_STAGGER }} />
                 ))}
               </div>
-            </motion.div>
-          </motion.div>
+            </div>
+          </GameDialog>
         )}
       </AnimatePresence>
     </div>

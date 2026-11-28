@@ -7,6 +7,7 @@ import { Card, CardContent } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { PasswordInput } from "../components/password-input";
+import { friendlyErrorMessage } from "../lib/researcher-api";
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -48,9 +49,7 @@ export function LoginPage() {
 
       navigate("/researcher");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Erro ao conectar com o servidor.",
-      );
+      setError(friendlyErrorMessage(err, "Erro ao conectar com o servidor."));
     } finally {
       setLoading(false);
     }

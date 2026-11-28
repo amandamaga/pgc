@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { QRCodeSVG } from "qrcode.react";
+import { toast } from "sonner";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
@@ -15,6 +16,14 @@ export function ParticipantAccessLinks({ sessionId }: { sessionId: string }) {
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState("");
+  // Aviso de link copiado mais visível (documentação de 27/11, H10): toast no
+  // canto da tela + o próprio botão vira "Copiado ✓" por 2 s.
+  const [copiedSlot, setCopiedSlot] = useState<string | null>(null);
+  useEffect(() => {
+    if (!copiedSlot) return;
+    const timer = setTimeout(() => setCopiedSlot(null), 2000);
+    return () => clearTimeout(timer);
+  }, [copiedSlot]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -97,19 +106,21 @@ export function ParticipantAccessLinks({ sessionId }: { sessionId: string }) {
                     />
                   </div>
                   <Button
-                    variant="outline"
+                    variant={copiedSlot === participant.slot ? "default" : "outline"}
                     size="sm"
                     className="w-full"
                     onClick={async () => {
                       try {
                         await navigator.clipboard.writeText(link);
-                        setNotice(`Link de ${participant.slot} copiado.`);
+                        setNotice("");
+                        setCopiedSlot(participant.slot);
+                        toast.success(`Link de ${participant.slot} (${participant.displayName}) copiado`);
                       } catch {
-                        setNotice("Selecione e copie o link no campo acima.");
+                        setNotice("Não deu para copiar sozinho. Selecione e copie o link no campo acima.");
                       }
                     }}
                   >
-                    Copiar link
+                    {copiedSlot === participant.slot ? "Copiado ✓" : "Copiar link"}
                   </Button>
                 </CardContent>
               </Card>
@@ -119,9 +130,9 @@ export function ParticipantAccessLinks({ sessionId }: { sessionId: string }) {
       )}
 
       {notice && (
-        <p role="status" className="text-muted-foreground text-sm">
-          {notice}
-        </p>
+        <Alert role="status">
+          <AlertDescription>{notice}</AlertDescription>
+        </Alert>
       )}
     </section>
   );

@@ -2,6 +2,9 @@ import { useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import {
   createSession,
   ResearcherApiError,
@@ -73,21 +76,24 @@ export function CreateSessionDialog({ onCreated }: { onCreated: () => void }) {
     }}>
       <DialogTrigger asChild><Button size="sm">Criar sessão</Button></DialogTrigger>
       <DialogContent>
-        <DialogHeader>
+        {/* Alinhamento (documentação de 27/11, H9): em telas estreitas o título
+            ficava centralizado e os botões empilhados, enquanto os campos ficam à
+            esquerda. Agora título à esquerda e botões lado a lado em qualquer largura. */}
+        <DialogHeader className="text-left sm:text-left">
           <DialogTitle>Criar sessão</DialogTitle>
           <DialogDescription>Defina o nome e a condição de cada bloco da nova sessão.</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4" aria-busy={saving}>
-          <div>
-            <label htmlFor="session-name" className="block text-sm font-medium text-slate-700 mb-1">Nome da sessão</label>
-            <input id="session-name" required value={name} onChange={(event) => setName(event.target.value)} disabled={saving} className="w-full rounded-md border border-slate-300 px-3 py-2" />
+          <div className="space-y-2">
+            <Label htmlFor="session-name">Nome da sessão</Label>
+            <Input id="session-name" required value={name} onChange={(event) => setName(event.target.value)} disabled={saving} />
           </div>
 
           <fieldset disabled={saving} className="space-y-3">
-            <legend className="block text-sm font-medium text-slate-700 mb-1">Condição de cada bloco</legend>
+            <legend className="mb-1 text-sm font-medium leading-none">Condição de cada bloco</legend>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-slate-500">Atalhos:</span>
+              <span className="text-xs text-muted-foreground">Atalhos:</span>
               {Object.entries(SEQUENCE_PRESETS).map(([label, conditions]) => (
                 <Button
                   key={label}
@@ -106,30 +112,29 @@ export function CreateSessionDialog({ onCreated }: { onCreated: () => void }) {
             <div className="grid grid-cols-2 gap-x-4 gap-y-2">
               {blocks.map((value, index) => (
                 <div key={index} className="flex items-center gap-2">
-                  <label htmlFor={`session-block-${index + 1}`} className="w-16 shrink-0 text-sm text-slate-700">
+                  <Label htmlFor={`session-block-${index + 1}`} className="w-16 shrink-0 font-normal">
                     Bloco {index + 1}
-                  </label>
-                  <select
-                    id={`session-block-${index + 1}`}
-                    required
-                    value={value}
-                    onChange={(event) => setBlock(index, event.target.value as BlockChoice)}
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 bg-white"
-                  >
-                    <option value="" disabled>—</option>
-                    {CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                  </Label>
+                  {/* value={undefined} mostra o "—" (bloco ainda sem condição). */}
+                  <Select value={value || undefined} onValueChange={(v) => setBlock(index, v as BlockChoice)}>
+                    <SelectTrigger id={`session-block-${index + 1}`} className="w-full">
+                      <SelectValue placeholder="—" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CONDITIONS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
                 </div>
               ))}
             </div>
 
-            <p className="text-sm text-slate-600" aria-live="polite">
-              Sequência: <span className="font-mono font-medium text-slate-900">{preview}</span>
+            <p className="text-sm text-muted-foreground" aria-live="polite">
+              Sequência: <span className="font-mono font-medium text-foreground">{preview}</span>
             </p>
           </fieldset>
 
-          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-          <DialogFooter>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <DialogFooter className="flex-row justify-end gap-2">
             <Button type="button" variant="outline" disabled={saving} onClick={() => setOpen(false)}>Cancelar</Button>
             <Button type="submit" disabled={saving || !name.trim() || !complete}>{saving ? "Criando..." : "Criar sessão"}</Button>
           </DialogFooter>

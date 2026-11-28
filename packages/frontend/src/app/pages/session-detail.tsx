@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate, useOutletContext, useParams } from "r
 import { ArrowLeft } from "lucide-react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
+import { Alert, AlertDescription } from "../components/ui/alert";
 import { Skeleton } from "../components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { formatSequence, getSession, ResearcherApiError, type SessionDetails } from "../lib/researcher-api";
@@ -86,9 +87,9 @@ export function SessionDetailPage() {
         </div>
 
         {error && (
-          <p role="alert" className="text-destructive mb-4 text-sm">
-            {error}
-          </p>
+          <Alert variant="destructive" role="alert" className="mb-4">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         )}
 
         <Tabs

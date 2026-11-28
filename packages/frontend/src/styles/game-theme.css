@@ -70,3 +70,17 @@
   transform: translateY(3px);
   border-bottom-width: 2px !important;
 }
+/* Foco pelo teclado (Tab): contorno escuro afastado do botão, só no foco por
+   teclado (o clique do mouse não mostra). Vale para todo GameButton. */
+.game-btn:focus-visible {
+  outline: 3px solid #3B3850;
+  outline-offset: 3px;
+}
+
+/* Campo de texto do jogo (nome): o mesmo contorno de foco dos botões, para a
+   criança ver onde vai digitar. O outline-none do Tailwind tira o padrão do
+   navegador; este volta com o padrão do jogo. */
+.game-input:focus-visible {
+  outline: 3px solid #3B3850 !important;
+  outline-offset: 3px;
+}

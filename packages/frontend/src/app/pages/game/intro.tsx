@@ -4,6 +4,8 @@ import { GameButton } from "../../components/game/game-button";
 import { motion, AnimatePresence } from "motion/react";
 import { translations, PARTICIPANT_LANG } from "../../lib/game-i18n";
 import tutorialVideoSrc from "../../../imports/Instru__o_do_Jogo.mp4";
+import { GAME_BG, SURFACE, MOTION } from "../../lib/game-theme";
+import { IconBadge, PANEL_STYLE } from "../../components/game/surface";
 
 const mockExperimentConfig = {
   enableTutorialVideo: true,
@@ -46,7 +48,7 @@ export function GameIntroPage({ onStart }: { onStart?: () => void } = {}) {
   };
 
   return (
-    <div className="h-full overflow-y-auto" style={{ backgroundColor: "#F7F7F7" }}>
+    <div className="h-full overflow-y-auto" style={{ background: GAME_BG }}>
       <div className="flex flex-col items-center justify-center min-h-full p-6">
         <div className="w-full max-w-sm">
 
@@ -59,31 +61,21 @@ export function GameIntroPage({ onStart }: { onStart?: () => void } = {}) {
                 initial={{ opacity: 0, x: 50, scale: 0.95 }}
                 animate={{ opacity: 1, x: 0, scale: 1 }}
                 exit={{ opacity: 0, x: -50, scale: 0.95 }}
-                transition={{ duration: 0.28, ease: "easeInOut" }}
+                transition={MOTION.screen}
                 className="flex flex-col items-center gap-6"
               >
-                {/* Mascot */}
-                <motion.div
-                  animate={{ y: [0, -10, 0] }}
-                  transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
-                  className="w-28 h-28 rounded-full flex items-center justify-center shadow-xl border-4"
-                  style={{ backgroundColor: "#58CC02", borderColor: "#FFFFFF" }}
-                >
-                  <svg width="60" height="60" viewBox="0 0 56 56" fill="none">
-                    <rect x="8" y="20" width="40" height="24" rx="6" fill="white" />
-                    <circle cx="18" cy="32" r="3" fill="#58CC02" />
-                    <circle cx="38" cy="32" r="3" fill="#58CC02" />
-                    <rect x="24" y="28" width="8" height="2" rx="1" fill="#58CC02" />
-                    <rect x="27" y="25" width="2" height="8" rx="1" fill="#58CC02" />
-                  </svg>
-                </motion.div>
+                {/* Selo de cumprimento (antes um "mascote" de robô; o jogo
+                    não tem mascote). */}
+                <IconBadge icon="wave" tone="green"
+                  animate={{ rotate: [0, -12, 10, -6, 0] }}
+                  transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 1.4 }} />
 
                 {/* Title */}
                 <div className="text-center">
-                  <h1 className="font-nunito font-black text-5xl mb-1" style={{ color: "#3C3C3C" }}>
+                  <h1 className="font-nunito font-black text-[34px] mb-1" style={{ color: "#3B3850" }}>
                     {T.hello}
                   </h1>
-                  <p className="font-nunito font-black text-2xl" style={{ color: "#8B8B8B" }}>
+                  <p className="font-nunito font-black text-2xl" style={{ color: "#545068" }}>
                     {T.whatIsYourName}
                   </p>
                 </div>
@@ -102,20 +94,20 @@ export function GameIntroPage({ onStart }: { onStart?: () => void } = {}) {
                       maxLength={24}
                       autoComplete="off"
                       autoFocus
-                      className="w-full rounded-3xl border-2 border-b-[6px] px-6 py-5 font-nunito font-black text-2xl text-center outline-none transition-all duration-200 shadow-sm"
+                      className="game-input w-full rounded-2xl border-2 px-6 py-5 font-nunito font-black text-2xl text-center outline-none transition-all duration-200 shadow-sm"
                       style={{
                         // O preenchimento e o sinal de "isto se aperta" e pertence ao
                         // botao. O campo fica claro; a borda e a mensagem carregam o estado.
-                        borderColor: isValid ? "#46A302" : showError ? "#EA2B2B" : "#CACACA",
-                        backgroundColor: "#FFFFFF",
-                        color: "#3C3C3C",
+                        borderColor: isValid ? "#46A302" : showError ? "#EA2B2B" : "#D3CDE5",
+                        backgroundColor: SURFACE,
+                        color: "#3B3850",
                       }}
                     />
                     <AnimatePresence>
                       {isValid && (
                         <motion.div
                           initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}
-                          transition={{ type: "spring", stiffness: 320, damping: 18 }}
+                          transition={MOTION.pop}
                           className="absolute right-4 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center"
                           style={{ backgroundColor: "#58CC02" }}
                         >
@@ -131,13 +123,13 @@ export function GameIntroPage({ onStart }: { onStart?: () => void } = {}) {
                     <AnimatePresence mode="wait">
                       {showError && (
                         <motion.p key="err" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                          className="font-nunito font-black text-base" style={{ color: "#FF4B4B" }}>
+                          className="font-nunito font-black text-base" style={{ color: "#CC0000" }}>
                           {T.writeYourName}
                         </motion.p>
                       )}
                       {isValid && (
                         <motion.p key="ok" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
-                          className="font-nunito font-black text-lg" style={{ color: "#46A302" }}>
+                          className="font-nunito font-black text-lg" style={{ color: "#2F6B00" }}>
                           {T.hiName(trimmed)}
                         </motion.p>
                       )}
@@ -148,13 +140,8 @@ export function GameIntroPage({ onStart }: { onStart?: () => void } = {}) {
                 <div className="w-full">
                   {/* Habilitado de proposito: com disabled o onClick nunca roda, e a
                       crianca aperta o botao sem receber resposta nenhuma. */}
-                  <GameButton onClick={handleNext} size="xl" className="w-full">
-                    <span className="flex items-center justify-center gap-2">
-                      {T.next}
-                      <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-                        <path d="M8 5 L15 11 L8 17" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    </span>
+                  <GameButton variant="green" onClick={handleNext} className="w-full">
+                    {T.next}
                   </GameButton>
                 </div>
               </motion.div>
@@ -167,29 +154,22 @@ export function GameIntroPage({ onStart }: { onStart?: () => void } = {}) {
                 initial={{ opacity: 0, x: 50, scale: 0.95 }}
                 animate={{ opacity: 1, x: 0, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.28, ease: "easeInOut" }}
+                transition={MOTION.screen}
                 className="flex flex-col items-center gap-5"
               >
-                {/* Player tag */}
+                {/* Saudação com o nome. Antes havia um boneco azul genérico que a
+                    criança não podia escolher (documentação de 27/11, H8). */}
                 <motion.div
-                  initial={{ opacity: 0, scale: 0.7 }}
+                  initial={{ opacity: 0, scale: 0.85 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  transition={{ type: "spring", stiffness: 220, damping: 14, delay: 0.05 }}
-                  className="flex flex-col items-center gap-3"
+                  transition={{ ...MOTION.pop, delay: 0.05 }}
+                  className="flex flex-col items-center gap-4 text-center"
                 >
-                  <div className="w-24 h-24 rounded-full flex items-center justify-center border-4 shadow-lg"
-                    style={{ backgroundColor: "#1CB0F6", borderColor: "#FFFFFF" }}>
-                    <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
-                      <circle cx="24" cy="16" r="9" fill="white" />
-                      <ellipse cx="24" cy="36" rx="14" ry="10" fill="white" />
-                    </svg>
-                  </div>
-                  <div className="rounded-2xl border-2 border-b-[4px] px-5 py-2 shadow-sm"
-                    style={{ backgroundColor: "#FFFFFF", borderColor: "#1CB0F6" }}>
-                    <p className="font-nunito font-black text-2xl" style={{ color: "#1CB0F6" }}>
-                      {trimmed}
-                    </p>
-                  </div>
+                  {/* Mesmo molde das telas de passagem: selo no topo e título de 34 px. */}
+                  {!showVideo && <IconBadge icon="wave" tone="green" />}
+                  <h1 className="font-nunito font-black text-[34px]" style={{ color: "#3B3850" }}>
+                    {T.hiName(trimmed)}
+                  </h1>
                 </motion.div>
 
                 {/* Video inline */}
@@ -197,11 +177,14 @@ export function GameIntroPage({ onStart }: { onStart?: () => void } = {}) {
                   {showVideo && (
                     <motion.div key="video"
                       initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
-                      exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.35, ease: "easeInOut" }}
-                      className="w-full overflow-hidden">
-                      <div className="rounded-3xl overflow-hidden border-2 border-b-[5px] shadow-sm"
-                        style={{ borderColor: "#1CB0F6" }}>
-                        <div className="h-1.5" style={{ backgroundColor: "#1CB0F6" }} />
+                      exit={{ opacity: 0, height: 0 }} transition={MOTION.screen}
+                      // Vídeo maior que a coluna dos botões: até 640 px, sem passar
+                      // da altura da tela (sobra lugar para o título e os botões). O padding deixa a
+                      // sombra do painel aparecer (o overflow-hidden da animação a cortava).
+                      className="overflow-hidden"
+                      style={{ width: "min(656px, 90vw, calc((100vh - 340px) * 16 / 9 + 16px))", padding: "2px 8px 14px" }}>
+                      <div className="rounded-3xl overflow-hidden"
+                        style={PANEL_STYLE}>
                         <div className="p-4">
                           <div className="aspect-video w-full rounded-2xl overflow-hidden bg-slate-900">
                             <video
@@ -219,32 +202,22 @@ export function GameIntroPage({ onStart }: { onStart?: () => void } = {}) {
 
                 {/* Buttons */}
                 <motion.div
-                  initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
+                  initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...MOTION.screen, delay: 0.2 }}
                   className="w-full space-y-3"
                 >
-                  <GameButton onClick={handleStart} size="xl" className="w-full">
+                  <GameButton variant="green" onClick={handleStart} className="w-full">
                     {T.start}
                   </GameButton>
 
                   {mockExperimentConfig.enableTutorialVideo && (
-                    <GameButton variant="blue-outline" size="xl" className="w-full" onClick={() => setShowVideo((v) => !v)}>
-                      <span className="flex items-center justify-center gap-2">
-                        {showVideo ? (
-                          <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                            <path d="M5 5 L15 15 M15 5 L5 15" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-                          </svg>
-                        ) : (
-                          <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                            <path d="M6 4 L16 10 L6 16 Z" fill="currentColor" />
-                          </svg>
-                        )}
-                        {showVideo ? T.closeVideo : T.watchTutorial}
-                      </span>
+                    <GameButton variant="blue-outline" className="w-full" onClick={() => setShowVideo((v) => !v)}>
+                      {/* Botões só com texto (27/11): nenhum botão do jogo leva ícone. */}
+                      {showVideo ? T.closeVideo : T.watchTutorial}
                     </GameButton>
                   )}
 
                   <button onClick={() => { setStep(1); setShowVideo(false); }}
-                    className="w-full py-2 font-nunito font-bold text-base" style={{ color: "#AFAFAF" }}>
+                    className="w-full py-2 font-nunito font-bold text-base" style={{ color: "#545068" }}>
                     {T.back}
                   </button>
                 </motion.div>

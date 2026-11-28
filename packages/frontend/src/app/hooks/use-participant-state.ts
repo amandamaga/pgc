@@ -183,10 +183,17 @@ export function useParticipantState(token: string) {
   const id = state?.currentAttempt?.id;
   const storyShownStatus: MarkerStatus = id ? markers[markerKey("storyShown", id)] ?? "idle" : "idle";
   const nextStoryAvailableStatus: MarkerStatus = id ? markers[markerKey("nextStoryAvailable", id)] ?? "idle" : "idle";
+  // Nova tentativa automática da tela de erro (H5, 27/11): só uma consulta
+  // (GET /participant/me), sem reenviar nenhum POST. Não vale quando um marco
+  // de tempo falhou: liberar o marco reenviaria o horário mais tarde, então
+  // nesse caso continua valendo só o "Tentar de novo" da criança (`refresh`).
+  const canAutoRetry = !Object.values(markers).includes("failed");
+  const retryQuery = useCallback(() => run(), [run]);
+
   return {
     state, error, isLoading, isSubmitting,
     storyShownStatus, nextStoryAvailableStatus,
-    refresh,
+    refresh, retryQuery, canAutoRetry,
     markStoryShown: () => id && state?.stage === "JUDGMENT" ? mark("storyShown", id, "JUDGMENT") : undefined,
     markNextStoryAvailable: () => id && state?.stage === "RESULT" ? mark("nextStoryAvailable", id, "RESULT") : undefined,
     // Julgamento só depois de storyShownAt salvo (storyShownAt <= judgmentAt).

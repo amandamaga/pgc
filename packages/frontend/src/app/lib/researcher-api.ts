@@ -7,6 +7,17 @@ export class ResearcherApiError extends Error {
   }
 }
 
+// Mensagem para falha de rede (servidor fora do ar, sem internet, servidor
+// acordando). Sem isto a pesquisadora via "Failed to fetch" em inglês.
+export const NETWORK_ERROR_MESSAGE =
+  "Não foi possível falar com o servidor. Confira a internet e tente de novo. Se o sistema estava parado, ele pode levar alguns segundos para acordar.";
+
+/** Troca o erro de rede do navegador (TypeError do fetch) pela mensagem em português. */
+export function friendlyErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof TypeError) return NETWORK_ERROR_MESSAGE;
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
 export function clearResearcherAuth() {
   localStorage.removeItem("researcherToken");
   localStorage.removeItem("researcher");
@@ -25,7 +36,14 @@ async function researcherFetch(path: string, accept: string, options: RequestIni
   headers.set("Authorization", "Bearer " + token);
   headers.set("Accept", accept);
   if (options.body) headers.set("Content-Type", "application/json");
-  const response = await fetch(baseUrl + path, { ...options, headers });
+  let response: Response;
+  try {
+    response = await fetch(baseUrl + path, { ...options, headers });
+  } catch (err) {
+    // Pedido cancelado (troca de tela) segue como está; o resto é falha de rede.
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new Error(NETWORK_ERROR_MESSAGE);
+  }
   if (response.status === 401) {
     clearResearcherAuth();
     throw new ResearcherApiError(401, "Sua sessão expirou. Entre novamente.");

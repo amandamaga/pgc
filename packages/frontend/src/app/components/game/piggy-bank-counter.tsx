@@ -1,6 +1,8 @@
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { PiggyBank } from "lucide-react";
+import { GameIcon } from "./game-icon";
+import { Coin } from "./coin";
+import { PANEL_STYLE } from "./surface";
 
 interface PiggyBankCounterProps {
   count: number;
@@ -9,7 +11,7 @@ interface PiggyBankCounterProps {
 
 // Tamanho em px multiplicado pela escala da tela do jogo (--ui, definida em
 // experiment-flow-vertical). Fora do jogo a variável não existe e vale 1.
-const u = (px: number) => `calc(${px}px * var(--ui, 1))`;
+import { MOTION, u } from "../../lib/game-theme";
 
 // Quantas moedas desenhar como bolinhas na faixa. As moedas do grupo crescem de
 // 3 em 3 e raramente passam de ~45 numa sessão; acima do teto as bolinhas param
@@ -41,17 +43,19 @@ export function PiggyBankCounter({ count, label = "Moedas do grupo" }: PiggyBank
       {/* Faixa dourada */}
       <motion.div
         animate={pulse ? { scale: [1, 1.03, 1] } : { scale: 1 }}
-        transition={{ duration: 0.4, ease: "easeInOut" }}
-        className="w-full flex flex-col items-center justify-center cursor-default select-none"
+        transition={MOTION.pulse}
+        className="mx-auto flex flex-col items-center justify-center cursor-default select-none"
         style={{
-          backgroundColor: "#FFD900", boxShadow: "inset 0 -2px 0 #E8C400",
-          gap: u(5), padding: `${u(8)} 0`,
+          // Placar do grupo como medalhão: painel claro com contorno dourado e a
+          // mesma sombra macia dos outros painéis (profundidade dura só em botão).
+          ...PANEL_STYLE, border: "2px solid #EBC75A",
+          gap: u(4), padding: `${u(6)} ${u(28)}`, marginTop: 8, width: "fit-content",
         }}
       >
         <div className="flex items-center justify-center" style={{ gap: u(12) }}>
-          <PiggyBank color="#6B4200" strokeWidth={2.2} style={{ width: u(30), height: u(30) }} aria-hidden />
-          <span className="font-nunito font-black uppercase leading-none"
-            style={{ color: "#6B4200", fontSize: u(20), letterSpacing: 1 }}>
+          <GameIcon name="piggy" size={u(30)} color="#6B4200" />
+          <span className="font-nunito font-black leading-none"
+            style={{ color: "#6B4200", fontSize: u(18) }}>
             {label}
           </span>
           <span className="font-nunito font-black leading-none" data-testid="piggy-bank-count"
@@ -66,10 +70,7 @@ export function PiggyBankCounter({ count, label = "Moedas do grupo" }: PiggyBank
           <div className="flex flex-wrap items-center justify-center" aria-hidden
             style={{ gap: u(3), maxWidth: u(440) }} data-testid="piggy-bank-dots">
             {Array.from({ length: Math.min(count, STRIP_MAX_DOTS) }, (_, i) => (
-              <div key={i} style={{
-                width: u(9), height: u(9), borderRadius: "50%",
-                backgroundColor: "#FFF3B0", border: "1.5px solid #CE9200",
-              }} />
+              <Coin key={i} size={u(11)} />
             ))}
           </div>
         )}
