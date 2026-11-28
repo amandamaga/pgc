@@ -90,6 +90,49 @@ export function formatSequence(conditions: readonly Condition[] | undefined): st
   return conditions?.join("") ?? "";
 }
 
+// Idioma do jogo da criança, escolhido na criação e fixo (F9 v2, 28/11/2026).
+export type SessionLanguage = "pt-BR" | "no-NO";
+
+export const SESSION_LANGUAGE_LABELS: Record<SessionLanguage, string> = {
+  "pt-BR": "Português",
+  "no-NO": "Norueguês",
+};
+
+// Enquanto a Luiza não aprovar a planilha de textos PT-NO, o norueguês aparece
+// como "textos em validação", com aviso para não usar com crianças.
+// Quando ela aprovar, basta trocar para true.
+export const NORWEGIAN_TEXTS_VALIDATED = false;
+
+export function formatLanguage(language: SessionLanguage | undefined): string {
+  return SESSION_LANGUAGE_LABELS[language ?? "pt-BR"] ?? "Português";
+}
+
+// Vídeo de instrução da lista da pesquisadora (GET /intro-videos).
+// BUILTIN = vídeo que já vem no site (o jogo conhece a chave em builtinRef).
+export interface IntroVideo {
+  id: string;
+  name: string;
+  kind: "UPLOAD" | "BUILTIN";
+  builtinRef: string | null;
+  url: string | null;
+  sizeBytes: number | null;
+  createdAt: string;
+  sessionsCount: number;
+}
+
+// Resumo do vídeo de uma sessão: desligado, ou o vídeo guardado na criação.
+// Sessões anteriores a 28/11 aparecem com o vídeo que o jogo já tinha (id null).
+export interface SessionIntroVideo {
+  enabled: boolean;
+  video: { id: string | null; name: string; kind: "UPLOAD" | "BUILTIN"; builtinRef: string | null; url: string | null } | null;
+}
+
+export function formatIntroVideo(introVideo: SessionIntroVideo | undefined): string {
+  if (!introVideo) return "—";
+  if (!introVideo.enabled || !introVideo.video) return "Desligado";
+  return introVideo.video.name;
+}
+
 // Contrato de listSessions em packages/backend/src/services/session.service.ts.
 export interface ResearcherSession {
   id: string;
@@ -98,6 +141,8 @@ export interface ResearcherSession {
   /** Rótulo com o número de cada bloco, ex.: "A1-B2-A3-C4" (mesmo do CSV). */
   blockSequence: string;
   status: "WAITING" | "IN_PROGRESS" | "COMPLETED";
+  language: SessionLanguage;
+  introVideo: SessionIntroVideo;
   startedAt: string | null;
   completedAt: string | null;
   createdAt: string;
@@ -114,13 +159,92 @@ export async function listSessions(signal?: AbortSignal): Promise<ResearcherSess
 export interface CreateSessionInput {
   name: string;
   blockConditions: BlockConditions;
+  language: SessionLanguage;
+  /** null = sessão sem vídeo de instrução. */
+  introVideoId: string | null;
 }
 
 // POST retorna a Session criada, sem o _count incluído na listagem.
 export function createSession(input: CreateSessionInput) {
   return researcherRequest<Omit<ResearcherSession, "_count">>("/sessions", {
     method: "POST",
-    body: JSON.stringify({ name: input.name.trim(), blockConditions: input.blockConditions }),
+    body: JSON.stringify({
+      name: input.name.trim(),
+      blockConditions: input.blockConditions,
+      language: input.language,
+      introVideoEnabled: input.introVideoId !== null,
+      introVideoId: input.introVideoId,
+    }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Vídeos de instrução (F9 v2): lista da conta e envio direto ao bucket.
+// ---------------------------------------------------------------------------
+
+export interface IntroVideoConfig {
+  uploadEnabled: boolean;
+  maxBytes: number;
+  contentTypes: string[];
+}
+
+export function getIntroVideoConfig(signal?: AbortSignal) {
+  return researcherRequest<IntroVideoConfig>("/intro-videos/config", { signal, cache: "no-store" });
+}
+
+export async function listIntroVideos(signal?: AbortSignal): Promise<IntroVideo[]> {
+  const videos = await researcherRequest<IntroVideo[]>("/intro-videos", { signal, cache: "no-store" });
+  if (!Array.isArray(videos)) throw new Error("O servidor retornou uma lista de vídeos inválida.");
+  return videos;
+}
+
+export class UploadCancelledError extends Error {
+  constructor() {
+    super("Envio cancelado.");
+    this.name = "UploadCancelledError";
+  }
+}
+
+/**
+ * Envia o arquivo em três passos: pede a URL assinada, faz PUT direto no bucket
+ * (com progresso, via XHR — o fetch não informa progresso de envio) e confirma
+ * no backend, que confere o arquivo e põe o vídeo na lista.
+ */
+export async function uploadIntroVideo(
+  file: File,
+  /** Lido só no fim do envio, para valer o nome digitado durante o progresso. */
+  name: () => string,
+  { onProgress, signal }: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
+): Promise<IntroVideo> {
+  const { uploadUrl, objectName, contentType } = await researcherRequest<{ uploadUrl: string; objectName: string; contentType: string }>(
+    "/intro-videos/upload-url",
+    { method: "POST", body: JSON.stringify({ contentType: file.type, size: file.size }), signal },
+  );
+
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", uploadUrl);
+    xhr.setRequestHeader("Content-Type", contentType);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress?.(event.loaded / event.total);
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new Error("O envio do arquivo falhou. Tente de novo."));
+    };
+    xhr.onerror = () => reject(new Error(NETWORK_ERROR_MESSAGE));
+    xhr.onabort = () => reject(new UploadCancelledError());
+    if (signal) {
+      if (signal.aborted) { xhr.abort(); return; }
+      signal.addEventListener("abort", () => xhr.abort(), { once: true });
+    }
+    xhr.send(file);
+  });
+
+  return researcherRequest<IntroVideo>("/intro-videos", {
+    method: "POST",
+    body: JSON.stringify({ objectName, name: name() }),
+    signal,
   });
 }
 
@@ -174,6 +298,20 @@ export async function addSessionParticipant(sessionId: string, input: Omit<Sessi
   await researcherRequest(`/sessions/${encodeURIComponent(sessionId)}/participants`, {
     method: "POST",
     body: JSON.stringify({ slot: input.slot, displayName: input.displayName.trim(), participantCode: input.participantCode.trim() }),
+  });
+}
+
+// Corrige nome e/ou código de P1 ou P2. Só enquanto a sessão está em
+// "Aguardando início": o servidor recusa com 409 depois de iniciada.
+// O link de acesso da criança não muda.
+export async function updateSessionParticipant(
+  sessionId: string,
+  slot: "P1" | "P2",
+  changes: { displayName: string; participantCode: string },
+): Promise<void> {
+  await researcherRequest(`/sessions/${encodeURIComponent(sessionId)}/participants/${slot}`, {
+    method: "PATCH",
+    body: JSON.stringify({ displayName: changes.displayName.trim(), participantCode: changes.participantCode.trim() }),
   });
 }
 

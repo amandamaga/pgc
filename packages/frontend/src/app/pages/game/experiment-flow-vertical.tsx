@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { translations, PARTICIPANT_LANG } from "../../lib/game-i18n";
+import { useGameT } from "../../lib/game-i18n";
 import { characterImage } from "../../lib/character-images";
 import { stimulusLayout } from "../../lib/character-layout";
 import { GameButton, type GameButtonVariant, type GameButtonState } from "../../components/game/game-button";
@@ -26,16 +26,9 @@ const SIDEBAR_W = 120;
 // heartbeat, estiver no ar e testado com dois navegadores.
 const PARTNER_DISCONNECT_THRESHOLD_SECONDS = 75;
 
-// Aviso de desconexão do parceiro. Proposta de texto (F2) — confirmar com a
-// Luiza. Antes: "{nome} pode ter se desconectado" / "Sem notícias há um tempo.
-// Isso volta sozinho assim que a conexão for reestabelecida."
-const partnerAwayTitle = (name: string) => `Esperando ${name} voltar`;
-const partnerAwayBody = (name: string) =>
-  `Parece que ${name} saiu do jogo. Quando voltar, o jogo continua sozinho. Se demorar, chame a pesquisadora.`;
-
-// "1 moedas" aparecia em toda punicao simples; a crianca le esse texto varias
-// dezenas de vezes por sessao, entao vale concordar o plural.
-const moedas = (n: number) => (n === 1 ? "1 moeda" : `${n} moedas`);
+// Aviso de desconexão do parceiro: T.partnerAwayTitle / T.partnerAwayBody
+// (game-i18n.ts). Proposta de texto (F2) — confirmar com a Luiza.
+// Plural das moedas ("1 moeda", "N moedas"): T.coins, no idioma da sessão.
 
 // A pergunta ja diz "voce daria 1 das suas moedas": a confirmacao na hora do
 // clique usa o mesmo numero. O valor definitivo vem do servidor no resultado.
@@ -189,6 +182,7 @@ function fitSidebarDot(availableHeight: number): number {
 function SidebarCoins({ count, label, flash = false, align = "left" }: {
   count: number; label: string; flash?: boolean; align?: "left" | "right";
 }) {
+  const T = useGameT();
   // Altura livre para a pilha: tudo o que sobra na barra acima do número.
   const pileAreaRef = useRef<HTMLDivElement>(null);
   const [dot, setDot] = useState(SIDEBAR_DOT_MAX);
@@ -236,7 +230,7 @@ function SidebarCoins({ count, label, flash = false, align = "left" }: {
         </span>
         {/* "moedas" por extenso embaixo das pilhas individuais (item 1). */}
         <span className="font-nunito font-bold" style={{ fontSize: 16, color: "#545068", lineHeight: 1.25 }}>
-          {count === 1 ? "moeda" : "moedas"}
+          {T.coinWord(count)}
         </span>
         {/* PROPOSTA 2: o nome subiu para a plaquinha do topo */}
         <span hidden className="font-nunito font-black text-center"
@@ -574,6 +568,7 @@ function DecisionCard({
   footer?: React.ReactNode;
   disabled?: boolean;
 }) {
+  const T = useGameT();
   const playerAnswered = playerChoice !== null;
   const partnerAnswered = partnerChoice !== null;
   const locked = playerAnswered || disabled;
@@ -619,7 +614,7 @@ function DecisionCard({
             >
               {btn.label}
               <AnimatePresence>
-                {playerHere && <AvatarSeal key="V" label="VOCÊ" side="you" />}
+                {playerHere && <AvatarSeal key="V" label={T.youBadge} side="you" />}
                 {partnerHere && <AvatarSeal key="M" label={partnerName.toUpperCase()} side="partner" />}
               </AnimatePresence>
             </GameButton>
@@ -639,7 +634,7 @@ function DecisionCard({
               <path d="M0.5 12.5 Q0.5 8.5 6 8.5 Q11.5 8.5 11.5 12.5" stroke="#545068" strokeWidth="1.3" fill="none" strokeLinecap="round" />
             </svg>
             <span className="font-nunito font-bold" style={{ fontSize: u(16), color: "#545068" }}>
-              {partnerName} respondendo
+              {T.partnerAnswering(partnerName)}
             </span>
             <div className="flex gap-0.5">
               {[0, 1, 2].map((i) => (
@@ -701,7 +696,7 @@ const finishedEntering = (def: unknown) =>
 function GroupRewardModal({ amount, piggyBank, onContinue, onButtonShown, disabled = false }: {
   amount: number; piggyBank: number; onContinue: () => void; onButtonShown: () => void; disabled?: boolean;
 }) {
-  const T = translations[PARTICIPANT_LANG];
+  const T = useGameT();
   const enter = (delay: number) => ({ initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: { delay } });
   return (
     <GameDialog key="group-reward">
@@ -751,6 +746,7 @@ function GroupRewardModal({ amount, piggyBank, onContinue, onButtonShown, disabl
 function FullScreenNotice({ title, message, detail, action, icon }: {
   title: string; message?: string; detail?: string; action?: React.ReactNode; icon?: React.ReactNode;
 }) {
+  const T = useGameT();
   return (
     <div className="h-full flex flex-col items-center justify-center gap-4 px-6 text-center" style={{ background: GAME_BG }}>
       {icon}
@@ -765,7 +761,7 @@ function FullScreenNotice({ title, message, detail, action, icon }: {
       {action}
       {detail && (
         <p className="font-nunito" data-testid="error-detail" style={{ fontSize: 12, color: "#6A6680", marginTop: 8 }}>
-          Detalhe: {detail}
+          {T.errorDetail}: {detail}
         </p>
       )}
     </div>
@@ -783,7 +779,7 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
   } = useParticipantState(token);
   const ui = useUiScale();
 
-  const T = translations[PARTICIPANT_LANG];
+  const T = useGameT();
   const { playCulturantSound, playPunishmentSound } = useGameSounds();
 
   const stage = state?.stage;
@@ -792,7 +788,7 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
   const partner = state?.partner ?? null;
   const own = state?.own ?? null;
   const balances = state?.balances ?? null;
-  const partnerName = partner?.displayName ?? "seu parceiro";
+  const partnerName = partner?.displayName ?? T.partnerFallback;
   const ownName = state?.participant?.displayName?.trim() ?? "";
   const attemptId = attempt?.id ?? null;
 
@@ -962,10 +958,10 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
     : isSubmitting || own?.punishment === "Punish";
   const lossLines: { key: string; msg: string; at: number }[] = [];
   if (noticeShownAt.own != null && ownLossValid) {
-    lossLines.push({ key: "own", at: noticeShownAt.own, msg: `Você perdeu ${moedas(isResult ? result.ownIndividualCost : PUNISH_COST_TO_SELF)}` });
+    lossLines.push({ key: "own", at: noticeShownAt.own, msg: T.youLostCoins(isResult ? result.ownIndividualCost : PUNISH_COST_TO_SELF) });
   }
   if (noticeShownAt.partner != null && partner?.punishment === "Punish") {
-    lossLines.push({ key: "partner", at: noticeShownAt.partner, msg: `${partnerName} perdeu ${moedas(1)}` });
+    lossLines.push({ key: "partner", at: noticeShownAt.partner, msg: T.nameLostCoins(partnerName, 1) });
   }
   // Na ordem em que entraram: a linha nova vai sempre embaixo, sem empurrar a
   // que já estava (quando o parceiro pune antes, a linha dele fica em cima).
@@ -1044,7 +1040,7 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
     />;
   }
   if (isLoading || !state || !balances) {
-    return <FullScreenNotice title="Preparando o jogo..." />;
+    return <FullScreenNotice title={T.preparingGame} />;
   }
   if (stage === "WAITING_SESSION") {
     return <PartnerWaiting partnerName={partnerName} partnerReady={partnerPresent} t={T} />;
@@ -1081,7 +1077,7 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
 
   // ── Dados da história atual ────────────────────────────────────────────────
   if (!attempt) {
-    return <FullScreenNotice title="Preparando a próxima história..." />;
+    return <FullScreenNotice title={T.preparingNextStory} />;
   }
 
   // Cada par tem lado fixo no cartão original; quem divide pode estar à
@@ -1125,7 +1121,7 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
 
   // O balão entra na vez dele na fila de avisos, não junto com o resultado.
   const distributorBubble = isResult && noticeShownAt.bubble != null && result?.distributorResult
-    ? { name: result.distributorResult.character, lost: moedas(result.distributorResult.coinsLost) }
+    ? { name: result.distributorResult.character, lost: result.distributorResult.coinsLost }
     : null;
 
   // Durante a fila o cartão da punição continua na tela com as linhas de perda.
@@ -1144,7 +1140,7 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
 
       <div className="flex-1 flex min-h-0">
 
-        <SidebarCoins count={shownOwnCoins} label="Você" flash={coinLostFlash} align="left" />
+        <SidebarCoins count={shownOwnCoins} label={T.labelYou} flash={coinLostFlash} align="left" />
 
         {/* Coluna central com largura máxima: em tela larga os botões não esticam
             de borda a borda, e a história fica no centro do campo de visão. */}
@@ -1179,7 +1175,7 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
                   transferCount={attempt.receptorDistribution}
                   maxA={distributorIsA ? total : attempt.receptorDistribution}
                   maxB={distributorIsA ? attempt.receptorDistribution : total}
-                  lossCaption={distributorBubble ? `${distributorBubble.name} perdeu ${distributorBubble.lost}` : null}
+                  lossCaption={distributorBubble ? T.nameLostCoins(distributorBubble.name, distributorBubble.lost) : null}
                 />
               </motion.div>
             </div>
@@ -1357,10 +1353,10 @@ export function ExperimentFlowVertical({ token }: { token: string }) {
               <IconBadge icon="loss" tone="neutral" size={72} />
               <div className="flex flex-col gap-1">
                 <h2 className="font-nunito font-black" style={{ fontSize: 24, color: "#3B3850", lineHeight: 1.2 }}>
-                  {partnerAwayTitle(partnerName)}
+                  {T.partnerAwayTitle(partnerName)}
                 </h2>
                 <p className="font-nunito font-bold" style={{ fontSize: 18, color: "#545068" }}>
-                  {partnerAwayBody(partnerName)}
+                  {T.partnerAwayBody(partnerName)}
                 </p>
               </div>
               <div className="flex gap-2" aria-hidden>

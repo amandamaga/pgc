@@ -6,7 +6,7 @@
 
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { bearerAuth } from './auth.middleware';
-import { getParticipantState, touchParticipant } from '../services/participant.service';
+import { getParticipantSessionInfo, getParticipantState, touchParticipant } from '../services/participant.service';
 import {
   submitJudgment,
   submitPunishment,
@@ -32,6 +32,19 @@ participantRouter.get('/me', bearerAuth, async (req: Request, res: Response, nex
   try {
     const state = await getParticipantState(req.accessToken!);
     res.status(200).json(state);
+  } catch (err) {
+    if (err instanceof SessionBootstrapError) { res.status(401).json({ error: err.message }); return; }
+    next(err);
+  }
+});
+
+// GET /participant/session-info
+// Idioma e vídeo de instrução da sessão para a tela de entrada. Não marca
+// presença (abrir o link não é entrar no jogo).
+participantRouter.get('/session-info', bearerAuth, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json(await getParticipantSessionInfo(req.accessToken!));
   } catch (err) {
     if (err instanceof SessionBootstrapError) { res.status(401).json({ error: err.message }); return; }
     next(err);

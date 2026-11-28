@@ -25,7 +25,7 @@ import {
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { CreateSessionDialog } from "./create-session-dialog";
-import { deleteSession, formatSequence, listSessions, ResearcherApiError, type ResearcherSession } from "../lib/researcher-api";
+import { deleteSession, formatLanguage, formatSequence, listSessions, ResearcherApiError, type ResearcherSession } from "../lib/researcher-api";
 
 const statuses = {
   WAITING: { label: "Aguardando início", variant: "outline" },
@@ -151,6 +151,7 @@ export function ResearcherSessions() {
                   <TableHead>Status</TableHead>
                   <TableHead>Criada em</TableHead>
                   <TableHead>Sequência</TableHead>
+                  <TableHead>Idioma</TableHead>
                   <TableHead className="w-0"><span className="sr-only">Ações</span></TableHead>
                 </TableRow>
               </TableHeader>
@@ -162,6 +163,7 @@ export function ResearcherSessions() {
                         <TableCell><Skeleton className="h-5 w-28" /></TableCell>
                         <TableCell><Skeleton className="h-5 w-28" /></TableCell>
                         <TableCell><Skeleton className="h-5 w-14" /></TableCell>
+                        <TableCell><Skeleton className="h-5 w-20" /></TableCell>
                         <TableCell />
                       </TableRow>
                     ))
@@ -195,6 +197,7 @@ export function ResearcherSessions() {
                           </TableCell>
                           <TableCell>{dateFormat.format(new Date(session.createdAt))}</TableCell>
                           <TableCell className="font-mono">{formatSequence(session.blockConditions)}</TableCell>
+                          <TableCell>{formatLanguage(session.language)}</TableCell>
                           <TableCell className="text-right">
                             {session.status === "WAITING" && (
                               <Button

@@ -6,7 +6,15 @@ import { Button } from "../components/ui/button";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { Skeleton } from "../components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-import { formatSequence, getSession, ResearcherApiError, type SessionDetails } from "../lib/researcher-api";
+import {
+  formatIntroVideo,
+  formatLanguage,
+  formatSequence,
+  getSession,
+  NORWEGIAN_TEXTS_VALIDATED,
+  ResearcherApiError,
+  type SessionDetails,
+} from "../lib/researcher-api";
 
 const statuses = {
   WAITING: { label: "Aguardando início", variant: "outline" },
@@ -79,9 +87,23 @@ export function SessionDetailPage() {
           <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-2 text-sm">
             {status && <Badge variant={status.variant}>{status.label}</Badge>}
             {details && (
-              <span>
-                Sequência <span className="font-mono">{formatSequence(details.blockConditions)}</span>
-              </span>
+              <>
+                <span>
+                  Sequência <span className="font-mono">{formatSequence(details.blockConditions)}</span>
+                </span>
+                <span aria-hidden="true">·</span>
+                {/* Idioma e vídeo ficam fixos na sessão (guardados na criação). */}
+                <span>
+                  Idioma <span className="text-foreground">{formatLanguage(details.language)}</span>
+                  {details.language === "no-NO" && !NORWEGIAN_TEXTS_VALIDATED && (
+                    <span className="text-amber-700"> (textos em validação)</span>
+                  )}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  Vídeo de instrução <span className="text-foreground">{formatIntroVideo(details.introVideo)}</span>
+                </span>
+              </>
             )}
           </div>
         </div>

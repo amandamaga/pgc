@@ -15,7 +15,11 @@ import {
   getParticipantAccess,
   listSessions,
   startSession,
+  updateParticipant,
+  type SessionCreateOptions,
 } from '../services/session.service';
+import { assertOwnedVideo } from '../services/intro-video.service';
+import { DEFAULT_SESSION_LANGUAGE, isSessionLanguage } from '../domain/session.options';
 import { researcherAuth } from './researcher-auth.middleware';
 import {
   isBlockConditions,
@@ -72,6 +76,37 @@ function resolveBlockConditions(body: Record<string, unknown>): BlockConditions 
   return null;
 }
 
+// Idioma e vídeo de instrução (F9 v2, 28/11/2026):
+//   language: 'pt-BR' | 'no-NO' — ausente = 'pt-BR'
+//   introVideoEnabled: boolean; com true, introVideoId (um vídeo da própria
+//   pesquisadora) é obrigatório.
+// Sem nenhum dos dois campos de vídeo (front anterior), a sessão fica com o
+// vídeo que o jogo já tinha — o comportamento de antes, até o front novo subir.
+type OptionsResult = { ok: true; options: SessionCreateOptions } | { ok: false; error: string };
+
+function resolveCreateOptions(body: Record<string, unknown>): OptionsResult {
+  const language = body['language'] === undefined ? DEFAULT_SESSION_LANGUAGE : body['language'];
+  if (!isSessionLanguage(language)) {
+    return { ok: false, error: 'language deve ser "pt-BR" ou "no-NO".' };
+  }
+
+  const enabled = body['introVideoEnabled'];
+  const videoId = body['introVideoId'];
+  if (enabled === undefined && videoId === undefined) {
+    return { ok: true, options: { language, introVideoEnabled: true, introVideoId: null } };
+  }
+  if (typeof enabled !== 'boolean') {
+    return { ok: false, error: 'introVideoEnabled deve ser true ou false.' };
+  }
+  if (!enabled) {
+    return { ok: true, options: { language, introVideoEnabled: false, introVideoId: null } };
+  }
+  if (typeof videoId !== 'string' || !videoId) {
+    return { ok: false, error: 'Escolha o vídeo de instrução ou desligue o vídeo.' };
+  }
+  return { ok: true, options: { language, introVideoEnabled: true, introVideoId: videoId } };
+}
+
 sessionRouter.post('/', async (req: Request, res: Response, next: NextFunction) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const { name } = body;
@@ -86,9 +121,17 @@ sessionRouter.post('/', async (req: Request, res: Response, next: NextFunction) 
     res.status(400).json({ error: BLOCK_CONDITIONS_ERROR });
     return;
   }
+  const resolved = resolveCreateOptions(body);
+  if (!resolved.ok) {
+    res.status(400).json({ error: resolved.error });
+    return;
+  }
 
   try {
-    const session = await createSession(req.researcherId!, name, blockConditions);
+    if (resolved.options.introVideoId) {
+      await assertOwnedVideo(req.researcherId!, resolved.options.introVideoId);
+    }
+    const session = await createSession(req.researcherId!, name, blockConditions, resolved.options);
     res.status(201).json(session);
   } catch (err) {
     next(err);
@@ -121,6 +164,45 @@ sessionRouter.post('/:sessionId/participants', async (req: Request, res: Respons
       sessionId, req.researcherId!, slot as 'P1' | 'P2', displayName, participantCode
     );
     res.status(201).json(participant);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// PATCH /sessions/:sessionId/participants/:slot
+// Body: { displayName?, participantCode? } — pelo menos um. Só em WAITING.
+// 200 participante (sem accessToken) · 400 inválido · 404 · 409 já iniciada
+// ou código repetido na sessão.
+// ---------------------------------------------------------------------------
+
+sessionRouter.patch('/:sessionId/participants/:slot', async (req: Request, res: Response, next: NextFunction) => {
+  const sessionId = req.params['sessionId'] as string;
+  const slot = req.params['slot'] as string;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+
+  if (!VALID_SLOTS.includes(slot)) {
+    res.status(400).json({ error: 'slot deve ser P1 ou P2.' });
+    return;
+  }
+  const changes: { displayName?: string; participantCode?: string } = {};
+  for (const field of ['displayName', 'participantCode'] as const) {
+    const value = body[field];
+    if (value === undefined) continue;
+    if (typeof value !== 'string' || !value.trim()) {
+      res.status(400).json({ error: `${field} não pode ficar vazio.` });
+      return;
+    }
+    changes[field] = value.trim();
+  }
+  if (Object.keys(changes).length === 0) {
+    res.status(400).json({ error: 'Informe displayName e/ou participantCode.' });
+    return;
+  }
+
+  try {
+    const participant = await updateParticipant(sessionId, req.researcherId!, slot as 'P1' | 'P2', changes);
+    res.status(200).json(participant);
   } catch (err) {
     next(err);
   }

@@ -2,17 +2,26 @@ import { useState, useRef } from "react";
 import { useNavigate, useParams } from "react-router";
 import { GameButton } from "../../components/game/game-button";
 import { motion, AnimatePresence } from "motion/react";
-import { translations, PARTICIPANT_LANG } from "../../lib/game-i18n";
-import tutorialVideoSrc from "../../../imports/Instru__o_do_Jogo.mp4";
+import { useGameT } from "../../lib/game-i18n";
+import { BUILTIN_VIDEO_SRC } from "../../lib/intro-videos";
 import { GAME_BG, SURFACE, MOTION } from "../../lib/game-theme";
 import { IconBadge, PANEL_STYLE } from "../../components/game/surface";
 
-const mockExperimentConfig = {
-  enableTutorialVideo: true,
-};
+// Vídeo das telas de prévia (sem sessão real): o que o jogo já tinha.
+const PREVIEW_VIDEO_SRC = BUILTIN_VIDEO_SRC["pibic-revisado"];
 
-
-export function GameIntroPage({ onStart }: { onStart?: () => void } = {}) {
+/**
+ * Tela de entrada da criança: nome, depois COMEÇAR e o vídeo de instrução.
+ *
+ * videoSrc (F9 v2, 28/11/2026) vem da sessão:
+ *   null      → sessão sem vídeo: sem o botão de ver o vídeo
+ *   ""        → a sessão tem vídeo, mas não há como tocá-lo: aviso
+ *   string    → endereço do vídeo da sessão
+ *   undefined → telas de prévia: o vídeo que o jogo já tinha
+ * Se o vídeo não abrir, a criança vê um aviso e o COMEÇAR continua
+ * funcionando. Não troca por outro vídeo, que pode estar em outro idioma.
+ */
+export function GameIntroPage({ onStart, videoSrc }: { onStart?: () => void; videoSrc?: string | null } = {}) {
   const navigate = useNavigate();
   const { sessionId, participantId } = useParams();
 
@@ -20,9 +29,14 @@ export function GameIntroPage({ onStart }: { onStart?: () => void } = {}) {
   const [playerName, setPlayerName] = useState("");
   const [touched, setTouched] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [videoAttempt, setVideoAttempt] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const T = translations[PARTICIPANT_LANG];
+  const T = useGameT();
+  const tutorialVideoSrc = videoSrc === undefined ? PREVIEW_VIDEO_SRC : videoSrc;
+  const hasTutorialVideo = tutorialVideoSrc !== null;
+  const showVideoError = videoFailed || tutorialVideoSrc === "";
   const trimmed = playerName.trim();
   const isValid = trimmed.length >= 1;
   const showError = touched && !isValid;
@@ -186,14 +200,30 @@ export function GameIntroPage({ onStart }: { onStart?: () => void } = {}) {
                       <div className="rounded-3xl overflow-hidden"
                         style={PANEL_STYLE}>
                         <div className="p-4">
-                          <div className="aspect-video w-full rounded-2xl overflow-hidden bg-slate-900">
-                            <video
-                              src={tutorialVideoSrc}
-                              controls
-                              playsInline
-                              className="w-full h-full"
-                            />
-                          </div>
+                          {showVideoError ? (
+                            <div role="alert" className="aspect-video w-full rounded-2xl flex flex-col items-center justify-center gap-3 p-6 text-center"
+                              style={{ border: "2px dashed #D3CDE5", backgroundColor: SURFACE }}>
+                              <IconBadge icon="hourglass" tone="neutral" size={64} />
+                              <p className="font-nunito font-black text-xl" style={{ color: "#3B3850" }}>{T.videoUnavailable}</p>
+                              <p className="font-nunito font-bold text-base" style={{ color: "#545068" }}>{T.videoUnavailableHelp}</p>
+                              {tutorialVideoSrc !== "" && (
+                                <GameButton variant="blue-outline" onClick={() => { setVideoFailed(false); setVideoAttempt((n) => n + 1); }}>
+                                  {T.tryVideoAgain}
+                                </GameButton>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="aspect-video w-full rounded-2xl overflow-hidden bg-slate-900">
+                              <video
+                                key={videoAttempt}
+                                src={tutorialVideoSrc ?? undefined}
+                                controls
+                                playsInline
+                                onError={() => setVideoFailed(true)}
+                                className="w-full h-full"
+                              />
+                            </div>
+                          )}
                         </div>
                       </div>
                     </motion.div>
@@ -209,7 +239,7 @@ export function GameIntroPage({ onStart }: { onStart?: () => void } = {}) {
                     {T.start}
                   </GameButton>
 
-                  {mockExperimentConfig.enableTutorialVideo && (
+                  {hasTutorialVideo && (
                     <GameButton variant="blue-outline" className="w-full" onClick={() => setShowVideo((v) => !v)}>
                       {/* Botões só com texto (27/11): nenhum botão do jogo leva ícone. */}
                       {showVideo ? T.closeVideo : T.watchTutorial}

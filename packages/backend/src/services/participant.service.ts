@@ -20,6 +20,8 @@ import {
 import { SessionBootstrapError } from './session.drafts';
 import { deriveStage } from './participant.stage';
 import type { ParticipantStage, OwnResponse, PartnerStatus } from './participant.stage';
+import { resolveSessionIntroVideo } from './intro-video.service';
+import type { SessionIntroVideoView } from '../domain/session.options';
 
 export type { ParticipantStage, OwnResponse, PartnerStatus };
 export { deriveStage };
@@ -138,7 +140,15 @@ export type ParticipantStateResult = {
     lastSeenAt:      Date | null;
     createdAt:       Date;
   };
-  session: { id: string; name: string; status: string };
+  session: {
+    id: string;
+    name: string;
+    status: string;
+    /** Idioma do jogo, fixo na sessão: 'pt-BR' | 'no-NO'. */
+    language: string;
+    /** Vídeo de instrução da sessão; null = sessão sem vídeo. */
+    introVideo: SessionIntroVideoView;
+  };
   stage:          ParticipantStage;
   currentAttempt: CurrentAttemptView | null;
   trialResult:    TrialResultView | null;
@@ -236,6 +246,48 @@ export async function touchParticipant(accessToken: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// Sessão como a criança a vê: idioma e vídeo de instrução (F9 v2)
+// ---------------------------------------------------------------------------
+
+const SESSION_VIEW_SELECT = {
+  id: true, name: true, status: true, language: true, introVideoEnabled: true,
+  introVideo: { select: { kind: true, ref: true } },
+} as const;
+
+type SessionViewRow = {
+  id: string; name: string; status: string; language: string;
+  introVideoEnabled: boolean;
+  introVideo: { kind: 'UPLOAD' | 'BUILTIN'; ref: string } | null;
+};
+
+function toSessionView(session: SessionViewRow): ParticipantStateResult['session'] {
+  return {
+    id: session.id,
+    name: session.name,
+    status: session.status,
+    language: session.language,
+    introVideo: resolveSessionIntroVideo(session),
+  };
+}
+
+/**
+ * Idioma e vídeo da sessão para a tela de entrada (nome e vídeo), antes de a
+ * criança começar. Não marca presença nem joinedAt: abrir o link não conta
+ * como entrar no jogo.
+ */
+export async function getParticipantSessionInfo(accessToken: string) {
+  const sp = await prisma.sessionParticipant.findUnique({
+    where: { accessToken },
+    select: { session: { select: SESSION_VIEW_SELECT } },
+  });
+  if (!sp) {
+    throw new SessionBootstrapError('Token inválido ou participante não encontrado.');
+  }
+  const view = toSessionView(sp.session);
+  return { language: view.language, introVideo: view.introVideo };
+}
+
+// ---------------------------------------------------------------------------
 // getParticipantState
 // ---------------------------------------------------------------------------
 
@@ -244,12 +296,13 @@ export async function getParticipantState(accessToken: string): Promise<Particip
 
   const sp = await prisma.sessionParticipant.findUnique({
     where: { accessToken },
-    include: { session: { select: { id: true, name: true, status: true } } },
+    include: { session: { select: SESSION_VIEW_SELECT } },
   });
 
   if (!sp) {
     throw new SessionBootstrapError('Token inválido ou participante não encontrado.');
   }
+  const sessionView = toSessionView(sp.session);
 
   // Atualizar joinedAt (só no primeiro acesso) e lastSeenAt (sempre)
   await prisma.sessionParticipant.update({
@@ -298,7 +351,7 @@ export async function getParticipantState(accessToken: string): Promise<Particip
         participantCode: sp.participantCode,
         joinedAt: sp.joinedAt ?? now, lastSeenAt: now, createdAt: sp.createdAt,
       },
-      session: { id: sp.session.id, name: sp.session.name, status: sessionStatus },
+      session: sessionView,
       stage,
       currentAttempt: null,
       trialResult:    null,
@@ -407,7 +460,7 @@ export async function getParticipantState(accessToken: string): Promise<Particip
       participantCode: sp.participantCode,
       joinedAt: sp.joinedAt ?? now, lastSeenAt: now, createdAt: sp.createdAt,
     },
-    session: { id: sp.session.id, name: sp.session.name, status: sessionStatus },
+    session: sessionView,
     stage,
     currentAttempt,
     trialResult,

@@ -46,9 +46,9 @@ describe('createSession', () => {
   it('cria sessão com researcherId passado pelo service (do JWT)', async () => {
     vi.mocked(prisma.session.create).mockResolvedValue(sessionOfA as never);
     await createSession(RES_A, 'Turma A', ['A', 'B', 'A', 'C']);
-    expect(prisma.session.create).toHaveBeenCalledWith({
+    expect(prisma.session.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ researcherId: RES_A }),
-    });
+    }));
   });
 
   it('grava blockConditions (com repetição) e devolve o rótulo blockSequence', async () => {
@@ -56,9 +56,9 @@ describe('createSession', () => {
       { ...sessionOfA, blockConditions: ['A', 'A', 'B', 'B'] } as never,
     );
     const result = await createSession(RES_A, 'Turma A', ['A', 'A', 'B', 'B']);
-    expect(prisma.session.create).toHaveBeenCalledWith({
-      data: { researcherId: RES_A, name: 'Turma A', blockConditions: ['A', 'A', 'B', 'B'] },
-    });
+    expect(prisma.session.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ researcherId: RES_A, name: 'Turma A', blockConditions: ['A', 'A', 'B', 'B'] }),
+    }));
     expect(result.blockSequence).toBe('A1-A2-B3-B4');
     expect(result).not.toHaveProperty('sequenceVariant');
   });

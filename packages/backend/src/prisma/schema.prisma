@@ -67,9 +67,44 @@ model Researcher {
   passwordHash String   @map("password_hash")
   createdAt    DateTime @default(now()) @map("created_at")
 
-  sessions Session[]
+  sessions    Session[]
+  introVideos IntroVideo[]
 
   @@map("researchers")
+}
+
+// ─── Vídeos de instrução ──────────────────────────────────────────────────────
+
+/// Origem de um vídeo de instrução.
+///   UPLOAD  → arquivo enviado pela pesquisadora ao Cloud Storage; `ref` é o
+///             nome do objeto no bucket (intro/<researcherId>/<uuid>.<ext>).
+///   BUILTIN → vídeo que já vem no site; `ref` é a chave conhecida pelo front
+///             (hoje só "pibic-revisado"). Entra na lista de uma conta por
+///             script (intro-video:builtin), sem precisar do bucket.
+enum IntroVideoKind {
+  UPLOAD
+  BUILTIN
+}
+
+/// Vídeo de instrução da lista de uma pesquisadora (decisão de 28/11/2026).
+/// Não há vídeo padrão do sistema: cada conta tem os seus. Os vídeos não são
+/// apagados — uma sessão pode apontar para eles.
+model IntroVideo {
+  id           String         @id @default(cuid())
+  researcherId String         @map("researcher_id")
+  kind         IntroVideoKind
+  ref          String
+  name         String
+  contentType  String?        @map("content_type")
+  sizeBytes    Int?           @map("size_bytes")
+  createdAt    DateTime       @default(now()) @map("created_at")
+
+  researcher Researcher @relation(fields: [researcherId], references: [id])
+  sessions   Session[]
+
+  @@unique([researcherId, kind, ref])
+  @@index([researcherId])
+  @@map("intro_videos")
 }
 
 // ─── Catálogo de estímulos ────────────────────────────────────────────────────
@@ -130,12 +165,25 @@ model Session {
   blockConditions Condition[]   @map("block_conditions")
   status          SessionStatus @default(WAITING)
 
+  /// Idioma do jogo da criança, escolhido na criação e fixo: 'pt-BR' | 'no-NO'.
+  /// Sessões anteriores a 28/11/2026 ficam em 'pt-BR' (o idioma em que foram jogadas).
+  language String @default("pt-BR")
+
+  /// Vídeo de instrução da sessão, guardado na criação.
+  ///   introVideoEnabled = false               → sem vídeo (sem botão VER TUTORIAL)
+  ///   introVideoEnabled = true + introVideoId → o vídeo escolhido
+  ///   introVideoEnabled = true, sem id        → vídeo que o jogo já tinha
+  ///                                             (sessões anteriores a 28/11/2026)
+  introVideoEnabled Boolean @default(true) @map("intro_video_enabled")
+  introVideoId      String? @map("intro_video_id")
+
   startedAt   DateTime? @map("started_at")
   completedAt DateTime? @map("completed_at")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
   researcher   Researcher           @relation(fields: [researcherId], references: [id])
+  introVideo   IntroVideo?          @relation(fields: [introVideoId], references: [id], onDelete: Restrict)
   participants SessionParticipant[]
   attempts     Attempt[]
 

@@ -19,7 +19,8 @@ import { Label } from "../components/ui/label";
 import { Skeleton } from "../components/ui/skeleton";
 import { ParticipantAccessLinks } from "../components/participant-access";
 import { useSessionDetail } from "./session-detail";
-import { addSessionParticipant, startSession, ResearcherApiError } from "../lib/researcher-api";
+import { addSessionParticipant, startSession, updateSessionParticipant, ResearcherApiError } from "../lib/researcher-api";
+import { Pencil } from "lucide-react";
 
 const SLOTS = ["P1", "P2"] as const;
 
@@ -40,6 +41,9 @@ export function SessionParticipantsPage() {
     P1: { displayName: "", participantCode: "" },
     P2: { displayName: "", participantCode: "" },
   });
+  // Participante salvo em edição (F9 v2): só enquanto a sessão não começou.
+  const [editing, setEditing] = useState<"P1" | "P2" | null>(null);
+  const [editDraft, setEditDraft] = useState({ displayName: "", participantCode: "" });
   const busy = useRef(false);
 
   function refresh() {
@@ -76,6 +80,49 @@ export function SessionParticipantsPage() {
       refresh();
     } catch (err) {
       reportError(err);
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
+  }
+
+  function startEditing(slot: "P1" | "P2") {
+    const participant = details?.participants.find((p) => p.slot === slot);
+    if (!participant) return;
+    setError("");
+    setNotice("");
+    setEditDraft({ displayName: participant.displayName, participantCode: participant.participantCode });
+    setEditing(slot);
+  }
+
+  async function saveEdit(event: FormEvent<HTMLFormElement>, slot: "P1" | "P2") {
+    event.preventDefault();
+    if (busy.current) return;
+    const displayName = editDraft.displayName.trim();
+    const participantCode = editDraft.participantCode.trim();
+    if (!displayName || !participantCode) {
+      setError("Preencha o nome e o código do participante.");
+      return;
+    }
+    busy.current = true;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await updateSessionParticipant(sessionId, slot, { displayName, participantCode });
+      setEditing(null);
+      setNotice(`${slot} atualizado. O link de acesso continua o mesmo.`);
+      refresh();
+    } catch (err) {
+      if (err instanceof ResearcherApiError && err.status === 409 && /já foi iniciada/.test(err.message)) {
+        setEditing(null);
+        setError("A sessão já foi iniciada: os participantes não podem mais ser editados.");
+        refresh();
+      } else if (err instanceof ResearcherApiError && err.status === 409) {
+        setError("Já existe um participante com esse código nesta sessão.");
+      } else {
+        reportError(err);
+      }
     } finally {
       busy.current = false;
       setSaving(false);
@@ -136,8 +183,22 @@ export function SessionParticipantsPage() {
                     </span>
                   )}
                   <Badge variant={participant ? "secondary" : "outline"}>
-                    {participant ? "Cadastrado" : "Pendente"}
+                    {editing === slot ? "Editando" : participant ? "Cadastrado" : "Pendente"}
                   </Badge>
+                  {participant && details?.status === "WAITING" && editing !== slot && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="ml-auto"
+                      disabled={saving || editing !== null}
+                      onClick={() => startEditing(slot)}
+                      aria-label={`Editar ${slot}`}
+                    >
+                      <Pencil />
+                      Editar
+                    </Button>
+                  )}
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-sm">
@@ -148,6 +209,36 @@ export function SessionParticipantsPage() {
                     <Skeleton className="h-4 w-32" />
                     <Skeleton className="h-9 w-full" />
                   </div>
+                ) : participant && editing === slot && details?.status === "WAITING" ? (
+                  <form onSubmit={(event) => saveEdit(event, slot)} className="space-y-4" aria-busy={saving}>
+                    <div className="grid gap-2">
+                      <Label htmlFor={`${slot}-edit-displayName`}>Nome de exibição</Label>
+                      <Input
+                        id={`${slot}-edit-displayName`}
+                        required
+                        disabled={saving}
+                        value={editDraft.displayName}
+                        onChange={(event) => setEditDraft((d) => ({ ...d, displayName: event.target.value }))}
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor={`${slot}-edit-participantCode`}>Código do participante</Label>
+                      <Input
+                        id={`${slot}-edit-participantCode`}
+                        required
+                        disabled={saving}
+                        value={editDraft.participantCode}
+                        onChange={(event) => setEditDraft((d) => ({ ...d, participantCode: event.target.value }))}
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <Button type="submit" size="sm" disabled={saving}>{saving ? "Salvando..." : "Salvar"}</Button>
+                      <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => setEditing(null)}>
+                        Cancelar
+                      </Button>
+                    </div>
+                    <p className="text-muted-foreground text-xs">O link de acesso da criança continua o mesmo depois de salvar.</p>
+                  </form>
                 ) : participant ? (
                   <p className="text-muted-foreground">
                     Código: {participant.participantCode}
@@ -205,14 +296,16 @@ export function SessionParticipantsPage() {
 
       {details?.status === "WAITING" && (
         <div>
-          <Button disabled={saving || !bothRegistered} onClick={() => setConfirmOpen(true)}>
+          <Button disabled={saving || !bothRegistered || editing !== null} onClick={() => setConfirmOpen(true)}>
             {saving ? "Aguarde..." : "Iniciar sessão"}
           </Button>
-          {!bothRegistered && (
-            <p className="text-muted-foreground mt-2 text-sm">
-              Cadastre P1 e P2 para poder iniciar.
-            </p>
-          )}
+          <p className="text-muted-foreground mt-2 text-sm">
+            {!bothRegistered
+              ? "Cadastre P1 e P2 para poder iniciar."
+              : editing
+                ? "Salve ou cancele a edição antes de iniciar."
+                : "Dá para editar os participantes até iniciar. Depois, nome e código ficam fixos nos dados."}
+          </p>
         </div>
       )}
 

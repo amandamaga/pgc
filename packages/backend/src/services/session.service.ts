@@ -5,6 +5,7 @@
  * Responsabilidades:
  *   createSession    — cria Session WAITING vinculada ao pesquisador autenticado
  *   addParticipant   — adiciona SessionParticipant (P1 ou P2), valida ownership
+ *   updateParticipant — corrige nome/código de P1 ou P2 enquanto a sessão está em WAITING
  *   startSession     — transição WAITING → IN_PROGRESS + cria 64 Attempts, valida ownership
  *   getSession       — retorna sessão com participantes e contagem, valida ownership
  *   listSessions     — lista sessões da pesquisadora autenticada
@@ -16,6 +17,8 @@ import { prisma } from '../config/prisma';
 import { formatBlockSequence, type BlockConditions, type Condition } from '../domain/experiment.types';
 import { buildAttemptDrafts, SessionBootstrapError } from './session.drafts';
 import { deriveStage } from './participant.stage';
+import { describeSessionIntroVideo } from './intro-video.service';
+import { DEFAULT_SESSION_LANGUAGE, type SessionLanguage } from '../domain/session.options';
 
 // ---------------------------------------------------------------------------
 // Helper: carrega e valida ownership de uma Session
@@ -48,6 +51,39 @@ function withBlockSequence<T extends { blockConditions: Condition[] }>(
 }
 
 // ---------------------------------------------------------------------------
+// Helper: idioma e vídeo de instrução da sessão para o painel (F9 v2)
+// Troca a relação crua `introVideo` pelo resumo { enabled, video }.
+// ---------------------------------------------------------------------------
+
+const INTRO_VIDEO_SELECT = { select: { id: true, name: true, kind: true, ref: true } } as const;
+
+type IntroVideoRelation = { id: string; name: string; kind: 'UPLOAD' | 'BUILTIN'; ref: string } | null;
+
+function withSessionOptions<T extends { blockConditions: Condition[]; introVideoEnabled: boolean; introVideo: IntroVideoRelation }>(
+  session: T,
+) {
+  const { introVideo, ...rest } = session;
+  return {
+    ...withBlockSequence(rest as Omit<T, 'introVideo'> & { blockConditions: Condition[] }),
+    introVideo: describeSessionIntroVideo({ introVideoEnabled: session.introVideoEnabled, introVideo }),
+  };
+}
+
+/** Opções escolhidas na criação, já validadas pela camada HTTP. */
+export type SessionCreateOptions = {
+  language: SessionLanguage;
+  introVideoEnabled: boolean;
+  /** Obrigatório quando introVideoEnabled; null = vídeo anterior (só front antigo). */
+  introVideoId: string | null;
+};
+
+const LEGACY_CREATE_OPTIONS: SessionCreateOptions = {
+  language: DEFAULT_SESSION_LANGUAGE,
+  introVideoEnabled: true,
+  introVideoId: null,
+};
+
+// ---------------------------------------------------------------------------
 // createSession
 // `blockConditions` já validado pela camada HTTP (isBlockConditions).
 // ---------------------------------------------------------------------------
@@ -56,11 +92,18 @@ export async function createSession(
   researcherId: string,
   name: string,
   blockConditions: BlockConditions,
+  options: SessionCreateOptions = LEGACY_CREATE_OPTIONS,
 ) {
   const session = await prisma.session.create({
-    data: { researcherId, name, blockConditions },
+    data: {
+      researcherId, name, blockConditions,
+      language: options.language,
+      introVideoEnabled: options.introVideoEnabled,
+      introVideoId: options.introVideoEnabled ? options.introVideoId : null,
+    },
+    include: { introVideo: INTRO_VIDEO_SELECT },
   });
-  return withBlockSequence(session);
+  return withSessionOptions(session);
 }
 
 // ---------------------------------------------------------------------------
@@ -79,6 +122,52 @@ export async function addParticipant(
 
   return prisma.sessionParticipant.create({
     data: { sessionId, slot, displayName, participantCode },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// updateParticipant
+// Corrige nome de exibição e/ou código de P1 ou P2. Só enquanto a sessão está
+// em WAITING: depois de iniciada, nome e código identificam as crianças nos
+// dados (mesma regra de apagar sessão). O accessToken não muda, então o link
+// já entregue continua valendo.
+// ---------------------------------------------------------------------------
+
+export async function updateParticipant(
+  sessionId: string,
+  researcherId: string,
+  slot: 'P1' | 'P2',
+  changes: { displayName?: string; participantCode?: string },
+) {
+  const session = await loadOwnedSession(prisma, sessionId, researcherId);
+  if (session.status !== 'WAITING') {
+    throw new SessionBootstrapError(
+      `Session ${sessionId} já foi iniciada: os participantes não podem mais ser editados.`
+    );
+  }
+
+  // A condição de status vai no próprio UPDATE: se a sessão for iniciada entre
+  // a leitura acima e este comando, nada muda.
+  const { count } = await prisma.sessionParticipant.updateMany({
+    where: { sessionId, slot, session: { researcherId, status: 'WAITING' } },
+    data: changes,
+  });
+  if (count === 0) {
+    const exists = await prisma.sessionParticipant.findFirst({ where: { sessionId, slot }, select: { id: true } });
+    throw new SessionBootstrapError(
+      exists
+        ? `Session ${sessionId} já foi iniciada: os participantes não podem mais ser editados.`
+        : `Participante ${slot} não encontrado na sessão ${sessionId}.`
+    );
+  }
+
+  return prisma.sessionParticipant.findFirst({
+    where: { sessionId, slot },
+    select: {
+      id: true, sessionId: true, slot: true, displayName: true, participantCode: true,
+      joinedAt: true, lastSeenAt: true, createdAt: true,
+      // accessToken excluído
+    },
   });
 }
 
@@ -147,9 +236,10 @@ export async function getSession(sessionId: string, researcherId: string) {
         },
       },
       _count: { select: { attempts: true } },
+      introVideo: INTRO_VIDEO_SELECT,
     },
   });
-  return session ? withBlockSequence(session) : session;
+  return session ? withSessionOptions(session) : session;
 }
 
 // ---------------------------------------------------------------------------
@@ -165,6 +255,9 @@ export async function listSessions(researcherId: string) {
       name: true,
       blockConditions: true,
       status: true,
+      language: true,
+      introVideoEnabled: true,
+      introVideo: INTRO_VIDEO_SELECT,
       startedAt: true,
       completedAt: true,
       createdAt: true,
@@ -172,7 +265,7 @@ export async function listSessions(researcherId: string) {
       _count: { select: { attempts: true } },
     },
   });
-  return sessions.map(withBlockSequence);
+  return sessions.map(withSessionOptions);
 }
 
 // ---------------------------------------------------------------------------

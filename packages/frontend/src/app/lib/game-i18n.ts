@@ -1,3 +1,5 @@
+import { createContext, useContext } from "react";
+
 export type Lang = "pt" | "no";
 
 export const translations = {
@@ -82,6 +84,24 @@ export const translations = {
     thankYou: "Obrigado por participar!",
     finish: "Finalizar",
     canClose: "Você pode fechar esta página agora",
+
+    // Idioma da sessão (F9 v2, 28/11): textos que estavam escritos direto no jogo.
+    coinWord: (n: number) => (n === 1 ? "moeda" : "moedas"),
+    coins: (n: number) => (n === 1 ? "1 moeda" : `${n} moedas`),
+    youLostCoins: (n: number) => `Você perdeu ${n === 1 ? "1 moeda" : `${n} moedas`}`,
+    nameLostCoins: (name: string, n: number) => `${name} perdeu ${n === 1 ? "1 moeda" : `${n} moedas`}`,
+    partnerFallback: "seu parceiro",
+    youBadge: "VOCÊ",
+    partnerAwayTitle: (name: string) => `Esperando ${name} voltar`,
+    partnerAwayBody: (name: string) =>
+      `Parece que ${name} saiu do jogo. Quando voltar, o jogo continua sozinho. Se demorar, chame a pesquisadora.`,
+    preparingGame: "Preparando o jogo...",
+    preparingNextStory: "Preparando a próxima história...",
+    videoUnavailable: "Não foi possível abrir o vídeo.",
+    videoUnavailableHelp: "Chame a pesquisadora. Vocês podem começar o jogo mesmo assim.",
+    tryVideoAgain: "TENTAR DE NOVO",
+    partnerAnswering: (name: string) => `${name} respondendo`,
+    errorDetail: "Detalhe",
   },
 
   no: {
@@ -124,7 +144,8 @@ export const translations = {
     tellResearcher: "Si fra til forskeren.",
     distributorBadgePresent: "DELER",
     distributorBadgePast: "DELTE",
-    together: "GRUPPENS SPAREGRIS",
+    // "MOEDAS DO GRUPO" (antes "GRUPPENS SPAREGRIS", cofrinho) — a Luiza valida o norueguês
+    together: "GRUPPENS MYNTER",
     justiceQuestion: "Synes du denne fordelingen var rettferdig eller urettferdig?",
     just: "Rettferdig",
     unjust: "Urettferdig",
@@ -163,6 +184,24 @@ export const translations = {
     thankYou: "Takk for at du deltok!",
     finish: "Avslutt",
     canClose: "Du kan lukke denne siden nå",
+
+    // Idioma da sessão (F9 v2, 28/11) — a Luiza valida o norueguês
+    coinWord: (n: number) => (n === 1 ? "mynt" : "mynter"),
+    coins: (n: number) => (n === 1 ? "1 mynt" : `${n} mynter`),
+    youLostCoins: (n: number) => `Du mistet ${n === 1 ? "1 mynt" : `${n} mynter`}`,
+    nameLostCoins: (name: string, n: number) => `${name} mistet ${n === 1 ? "1 mynt" : `${n} mynter`}`,
+    partnerFallback: "partneren din",
+    youBadge: "DEG",
+    partnerAwayTitle: (name: string) => `Venter på at ${name} kommer tilbake`,
+    partnerAwayBody: (name: string) =>
+      `Det ser ut som ${name} har gått ut av spillet. Når ${name} kommer tilbake, fortsetter spillet av seg selv. Hvis det tar lang tid, si fra til forskeren.`,
+    preparingGame: "Gjør klar spillet...",
+    preparingNextStory: "Gjør klar neste historie...",
+    videoUnavailable: "Videoen kunne ikke åpnes.",
+    videoUnavailableHelp: "Si fra til forskeren. Dere kan starte spillet likevel.",
+    tryVideoAgain: "PRØV IGJEN",
+    partnerAnswering: (name: string) => `${name} svarer`,
+    errorDetail: "Detaljer",
   },
 } as const;
 
@@ -171,12 +210,25 @@ export const translations = {
 // sessionStorage is used ONLY by /game-preview (no real session exists yet).
 const PREVIEW_KEY = "gameLang:preview";
 
-// Idioma da tela da criança nesta versão: só português. O alternador de idioma
-// do jogo foi retirado (F2); as traduções em norueguês continuam acima para uma
-// versão futura com idioma por sessão. Fixo aqui, e não via getLang(), para que
-// uma escolha antiga guardada no navegador (gameLang:preview / researchLang)
-// não deixe o jogo de uma criança em outro idioma.
+// Idioma da tela da criança: vem da SESSÃO (F9 v2, 28/11/2026), escolhido pela
+// pesquisadora na criação e gravado no servidor — as duas crianças jogam no
+// mesmo idioma, cada uma no seu dispositivo. A página de acesso lê o idioma
+// (GET /participant/session-info) e o entrega por GameLangContext; sem ele,
+// português. Nunca vem do navegador (gameLang:preview / researchLang), para que
+// uma escolha antiga guardada não mude o jogo de uma criança.
 export const PARTICIPANT_LANG: Lang = "pt";
+
+/** 'pt-BR' | 'no-NO' (servidor) → chave das traduções. */
+export function langFromSessionLanguage(language: string | null | undefined): Lang {
+  return language === "no-NO" ? "no" : "pt";
+}
+
+export const GameLangContext = createContext<Lang>(PARTICIPANT_LANG);
+
+/** Textos do jogo no idioma da sessão. */
+export function useGameT(): (typeof translations)[Lang] {
+  return translations[useContext(GameLangContext)];
+}
 
 export function getPreviewLang(): Lang | null {
   return (sessionStorage.getItem(PREVIEW_KEY) as Lang) || null;

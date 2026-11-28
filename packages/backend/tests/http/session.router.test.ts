@@ -6,6 +6,10 @@ import { app } from '../../src/http/app';
 // Mocks
 // ---------------------------------------------------------------------------
 
+// O router importa o serviço de vídeos (F9 v2), que importa o Prisma: sem este
+// mock o cliente tentaria carregar o engine durante o teste.
+vi.mock('../../src/config/prisma', () => ({ prisma: {} }));
+
 vi.mock('../../src/services/session.service', () => ({
   createSession:        vi.fn(),
   addParticipant:       vi.fn(),
@@ -15,6 +19,7 @@ vi.mock('../../src/services/session.service', () => ({
   getSessionPanel:      vi.fn(),
   getParticipantAccess: vi.fn(),
   deleteSession:        vi.fn(),
+  updateParticipant:    vi.fn(),
 }));
 
 vi.mock('../../src/services/export.service', () => ({
@@ -54,6 +59,8 @@ import { SessionBootstrapError } from '../../src/services/session.drafts';
 // ---------------------------------------------------------------------------
 
 const RES_ID   = 'res-001';
+// Sem campos de idioma/vídeo (front anterior): pt-BR com o vídeo que o jogo já tinha.
+const LEGACY_OPTIONS = { language: 'pt-BR', introVideoEnabled: true, introVideoId: null };
 const BEARER   = 'Bearer valid.jwt.token';
 
 const mockSession = {
@@ -160,7 +167,7 @@ describe('POST /sessions', () => {
     expect(res.body.id).toBe('sess-001');
     expect(res.body.blockSequence).toBe('A1-B2-A3-C4');
     // researcherId extraído do JWT, não do body
-    expect(sessionService.createSession).toHaveBeenCalledWith(RES_ID, 'Turma A', ['A', 'B', 'A', 'C']);
+    expect(sessionService.createSession).toHaveBeenCalledWith(RES_ID, 'Turma A', ['A', 'B', 'A', 'C'], LEGACY_OPTIONS);
   });
 
   it('researcherId enviado no body é ignorado — usa o do JWT', async () => {
@@ -168,7 +175,7 @@ describe('POST /sessions', () => {
     await request(app).post('/sessions').set('Authorization', BEARER)
       .send({ researcherId: 'res-MALICIOSO', name: 'X', blockConditions: ['A', 'B', 'A', 'C'] });
     // Nunca deve usar res-MALICIOSO
-    expect(sessionService.createSession).toHaveBeenCalledWith(RES_ID, 'X', ['A', 'B', 'A', 'C']);
+    expect(sessionService.createSession).toHaveBeenCalledWith(RES_ID, 'X', ['A', 'B', 'A', 'C'], LEGACY_OPTIONS);
     expect(sessionService.createSession).not.toHaveBeenCalledWith('res-MALICIOSO', expect.anything(), expect.anything());
   });
 
@@ -213,14 +220,14 @@ describe('POST /sessions', () => {
     const res = await request(app).post('/sessions').set('Authorization', BEARER)
       .send({ name: 'X', blockConditions });
     expect(res.status).toBe(201);
-    expect(sessionService.createSession).toHaveBeenCalledWith(RES_ID, 'X', blockConditions);
+    expect(sessionService.createSession).toHaveBeenCalledWith(RES_ID, 'X', blockConditions, LEGACY_OPTIONS);
   });
 
   it('blockConditions tem prioridade sobre sequenceVariant quando os dois vêm', async () => {
     vi.mocked(sessionService.createSession).mockResolvedValue(mockSession as never);
     await request(app).post('/sessions').set('Authorization', BEARER)
       .send({ name: 'X', sequenceVariant: 'ABAC', blockConditions: ['C', 'C', 'B', 'B'] });
-    expect(sessionService.createSession).toHaveBeenCalledWith(RES_ID, 'X', ['C', 'C', 'B', 'B']);
+    expect(sessionService.createSession).toHaveBeenCalledWith(RES_ID, 'X', ['C', 'C', 'B', 'B'], LEGACY_OPTIONS);
   });
 
   it('não aceita propriedades herdadas como atalho (ex.: toString)', async () => {
@@ -244,7 +251,7 @@ describe('POST /sessions', () => {
     const res = await request(app).post('/sessions').set('Authorization', BEARER)
       .send({ name: 'X', sequenceVariant: variant });
     expect(res.status).toBe(201);
-    expect(sessionService.createSession).toHaveBeenCalledWith(RES_ID, 'X', expected);
+    expect(sessionService.createSession).toHaveBeenCalledWith(RES_ID, 'X', expected, LEGACY_OPTIONS);
   });
 
   it('400 para JSON malformado', async () => {

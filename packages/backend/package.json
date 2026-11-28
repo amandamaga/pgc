@@ -12,13 +12,15 @@
     "prisma:studio": "prisma studio --schema src/prisma/schema.prisma",
     "test": "vitest run",
     "test:watch": "vitest",
-    "researcher:provision": "tsx src/scripts/provision-researcher.cli.ts"
+    "researcher:provision": "tsx src/scripts/provision-researcher.cli.ts",
+    "intro-video:builtin": "tsx src/scripts/add-builtin-video.cli.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@google-cloud/storage": "^7.22.0",
     "@prisma/client": "^6.19.3",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",

@@ -10,6 +10,8 @@ import { SessionBootstrapError } from '../services/session.drafts';
 import { sessionRouter } from './session.router';
 import { participantRouter } from './participant.router';
 import { authRouter } from './auth.router';
+import { introVideoRouter } from './intro-video.router';
+import { IntroVideoError } from '../services/intro-video.service';
 
 export const app = express();
 
@@ -27,6 +29,7 @@ app.use(express.json());
 app.use('/auth', authRouter);
 app.use('/sessions', sessionRouter);
 app.use('/participant', participantRouter);
+app.use('/intro-videos', introVideoRouter);
 
 // ---------------------------------------------------------------------------
 // Tratamento centralizado de erros
@@ -44,6 +47,12 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     (err as { status?: number }).status === 400
   ) {
     res.status(400).json({ error: 'JSON malformado.' });
+    return;
+  }
+
+  // IntroVideoError — validação dos vídeos de instrução (400/404/503)
+  if (err instanceof IntroVideoError) {
+    res.status(err.status).json({ error: err.message });
     return;
   }
 
