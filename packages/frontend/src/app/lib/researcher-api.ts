@@ -1,4 +1,5 @@
 import type { Stage } from "./participant-api";
+import { panelText, translateServerMessage } from "./panel-i18n";
 
 export class ResearcherApiError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -9,13 +10,18 @@ export class ResearcherApiError extends Error {
 
 // Mensagem para falha de rede (servidor fora do ar, sem internet, servidor
 // acordando). Sem isto a pesquisadora via "Failed to fetch" em inglês.
-export const NETWORK_ERROR_MESSAGE =
-  "Não foi possível falar com o servidor. Confira a internet e tente de novo. Se o sistema estava parado, ele pode levar alguns segundos para acordar.";
+// No idioma do painel (panel-i18n.ts).
+export function networkErrorMessage(): string {
+  return panelText().networkError;
+}
 
-/** Troca o erro de rede do navegador (TypeError do fetch) pela mensagem em português. */
+/**
+ * Troca o erro de rede do navegador (TypeError do fetch) pela mensagem do
+ * painel; mensagens do servidor (em português) passam pela tradução conhecida.
+ */
 export function friendlyErrorMessage(err: unknown, fallback: string): string {
-  if (err instanceof TypeError) return NETWORK_ERROR_MESSAGE;
-  return err instanceof Error && err.message ? err.message : fallback;
+  if (err instanceof TypeError) return networkErrorMessage();
+  return err instanceof Error && err.message ? translateServerMessage(err.message) : fallback;
 }
 
 export function clearResearcherAuth() {
@@ -28,7 +34,7 @@ async function researcherFetch(path: string, accept: string, options: RequestIni
   const token = localStorage.getItem("researcherToken");
   if (!token) {
     clearResearcherAuth();
-    throw new ResearcherApiError(401, "Entre novamente para continuar.");
+    throw new ResearcherApiError(401, panelText().signInAgain);
   }
   const baseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim().replace(/\/+$/, "");
   if (!baseUrl) throw new Error("Configure VITE_API_BASE_URL para conectar ao servidor.");
@@ -42,11 +48,11 @@ async function researcherFetch(path: string, accept: string, options: RequestIni
   } catch (err) {
     // Pedido cancelado (troca de tela) segue como está; o resto é falha de rede.
     if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new Error(NETWORK_ERROR_MESSAGE);
+    throw new Error(networkErrorMessage());
   }
   if (response.status === 401) {
     clearResearcherAuth();
-    throw new ResearcherApiError(401, "Sua sessão expirou. Entre novamente.");
+    throw new ResearcherApiError(401, panelText().sessionExpired);
   }
   return response;
 }
@@ -55,7 +61,7 @@ async function researcherFetch(path: string, accept: string, options: RequestIni
 async function researcherErrorFrom(response: Response, fallbackMessage: string): Promise<ResearcherApiError> {
   const body = await response.json().catch(() => null);
   return new ResearcherApiError(response.status,
-    typeof body?.error === "string" ? body.error : fallbackMessage);
+    typeof body?.error === "string" ? translateServerMessage(body.error) : fallbackMessage);
 }
 
 export async function researcherRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -63,9 +69,9 @@ export async function researcherRequest<T>(path: string, options: RequestInit = 
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     throw new ResearcherApiError(response.status,
-      typeof body?.error === "string" ? body.error : "Não foi possível carregar os dados do servidor.");
+      typeof body?.error === "string" ? translateServerMessage(body.error) : panelText().loadDataError);
   }
-  if (body === null) throw new Error("O servidor retornou uma resposta JSON inválida.");
+  if (body === null) throw new Error(panelText().invalidServerResponse);
   return body as T;
 }
 
@@ -93,10 +99,13 @@ export function formatSequence(conditions: readonly Condition[] | undefined): st
 // Idioma do jogo da criança, escolhido na criação e fixo (F9 v2, 28/11/2026).
 export type SessionLanguage = "pt-BR" | "no-NO";
 
-export const SESSION_LANGUAGE_LABELS: Record<SessionLanguage, string> = {
-  "pt-BR": "Português",
-  "no-NO": "Norueguês",
-};
+export const SESSION_LANGUAGES: SessionLanguage[] = ["pt-BR", "no-NO"];
+
+/** Nome do idioma do jogo no idioma do painel. */
+export function sessionLanguageLabel(language: SessionLanguage | undefined): string {
+  const T = panelText();
+  return language === "no-NO" ? T.langNorwegian : T.langPortuguese;
+}
 
 // Enquanto a Luiza não aprovar a planilha de textos PT-NO, o norueguês aparece
 // como "textos em validação", com aviso para não usar com crianças.
@@ -104,7 +113,7 @@ export const SESSION_LANGUAGE_LABELS: Record<SessionLanguage, string> = {
 export const NORWEGIAN_TEXTS_VALIDATED = false;
 
 export function formatLanguage(language: SessionLanguage | undefined): string {
-  return SESSION_LANGUAGE_LABELS[language ?? "pt-BR"] ?? "Português";
+  return sessionLanguageLabel(language);
 }
 
 // Vídeo de instrução da lista da pesquisadora (GET /intro-videos).
@@ -129,7 +138,7 @@ export interface SessionIntroVideo {
 
 export function formatIntroVideo(introVideo: SessionIntroVideo | undefined): string {
   if (!introVideo) return "—";
-  if (!introVideo.enabled || !introVideo.video) return "Desligado";
+  if (!introVideo.enabled || !introVideo.video) return panelText().videoOff;
   return introVideo.video.name;
 }
 
@@ -152,7 +161,7 @@ export interface ResearcherSession {
 
 export async function listSessions(signal?: AbortSignal): Promise<ResearcherSession[]> {
   const sessions = await researcherRequest<ResearcherSession[]>("/sessions", { signal, cache: "no-store" });
-  if (!Array.isArray(sessions)) throw new Error("O servidor retornou uma lista de sessões inválida.");
+  if (!Array.isArray(sessions)) throw new Error(panelText().invalidServerResponse);
   return sessions;
 }
 
@@ -194,7 +203,7 @@ export function getIntroVideoConfig(signal?: AbortSignal) {
 
 export async function listIntroVideos(signal?: AbortSignal): Promise<IntroVideo[]> {
   const videos = await researcherRequest<IntroVideo[]>("/intro-videos", { signal, cache: "no-store" });
-  if (!Array.isArray(videos)) throw new Error("O servidor retornou uma lista de vídeos inválida.");
+  if (!Array.isArray(videos)) throw new Error(panelText().invalidServerResponse);
   return videos;
 }
 
@@ -230,9 +239,9 @@ export async function uploadIntroVideo(
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(new Error("O envio do arquivo falhou. Tente de novo."));
+      else reject(new Error(panelText().uploadPutFailed));
     };
-    xhr.onerror = () => reject(new Error(NETWORK_ERROR_MESSAGE));
+    xhr.onerror = () => reject(new Error(networkErrorMessage()));
     xhr.onabort = () => reject(new UploadCancelledError());
     if (signal) {
       if (signal.aborted) { xhr.abort(); return; }
@@ -267,6 +276,47 @@ export interface SessionPanel {
 
 export function getSessionPanel(sessionId: string, signal?: AbortSignal) {
   return researcherRequest<SessionPanel>(`/sessions/${encodeURIComponent(sessionId)}/panel`, { signal, cache: "no-store" });
+}
+
+// Acompanhamento da partida (GET /sessions/:id/monitor): valores crus;
+// o texto é montado no painel, no idioma escolhido.
+export interface MonitorRow {
+  globalNumber: number;
+  blockNumber: number;
+  blockLabel: string;
+  condition: "A" | "B" | "C";
+  trial: number;
+  distributor: string;
+  distributorCoins: number;
+  receptorCoins: number;
+  p1Judgment: "Just" | "Unjust" | null;
+  p2Judgment: "Just" | "Unjust" | null;
+  p1Punishment: "Punish" | "NoPunish" | null;
+  p2Punishment: "Punish" | "NoPunish" | null;
+  culturant: string | null;
+  culturalConsequence: 0 | 3 | null;
+  groupCoinsAfter: number | null;
+}
+
+export interface MonitorBlock {
+  blockNumber: number;
+  blockLabel: string;
+  condition: "A" | "B" | "C";
+  done: number;
+  total: number;
+  culturalConsequences: number;
+  disagreements: number;
+}
+
+export interface SessionMonitor {
+  currentAttempt: number | null;
+  currentBlock: number | null;
+  rows: MonitorRow[];
+  blocks: MonitorBlock[];
+}
+
+export function getSessionMonitor(sessionId: string, signal?: AbortSignal) {
+  return researcherRequest<SessionMonitor>(`/sessions/${encodeURIComponent(sessionId)}/monitor`, { signal, cache: "no-store" });
 }
 
 export interface ParticipantAccess {
@@ -369,11 +419,11 @@ export async function downloadSessionExport(
     { signal, cache: "no-store" },
   );
   if (!response.ok) {
-    throw await researcherErrorFrom(response, "Não foi possível exportar os dados da sessão.");
+    throw await researcherErrorFrom(response, panelText().exportFailed);
   }
   // Nunca salvar uma resposta de erro como se fosse CSV.
   if ((response.headers.get("Content-Type") ?? "").includes("application/json")) {
-    throw await researcherErrorFrom(response, "O servidor não retornou um arquivo CSV.");
+    throw await researcherErrorFrom(response, panelText().invalidServerResponse);
   }
   const blob = await response.blob();
   const fallback = safeFilename(`session-${sessionId}${route.suffix}`) || `session${route.suffix}`;

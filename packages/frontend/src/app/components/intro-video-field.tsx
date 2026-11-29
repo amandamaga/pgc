@@ -14,6 +14,7 @@ import {
   type IntroVideoConfig,
 } from "../lib/researcher-api";
 import { introVideoSrc } from "../lib/intro-videos";
+import { panelText, usePanelT } from "../lib/panel-i18n";
 
 // Valor especial da lista: abre direto a janela de arquivos do computador.
 const UPLOAD_ITEM = "__enviar__";
@@ -25,7 +26,7 @@ const FALLBACK_CONFIG: IntroVideoConfig = {
 };
 
 function nameFromFile(fileName: string): string {
-  return fileName.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 120) || "Vídeo de instrução";
+  return fileName.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 120) || panelText().defaultVideoName;
 }
 
 function formatMb(bytes: number): string {
@@ -55,6 +56,7 @@ export function IntroVideoField({
   onBusyChange: (busy: boolean) => void;
   disabled?: boolean;
 }) {
+  const T = usePanelT();
   const [videos, setVideos] = useState<IntroVideo[] | null>(null);
   const [config, setConfig] = useState<IntroVideoConfig>(FALLBACK_CONFIG);
   const [loadError, setLoadError] = useState("");
@@ -78,7 +80,7 @@ export function IntroVideoField({
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        setLoadError(friendlyErrorMessage(err, "Não foi possível carregar os seus vídeos."));
+        setLoadError(friendlyErrorMessage(err, T.loadVideosFailed));
       });
     return () => controller.abort();
   }, [enabled, videos]);
@@ -113,11 +115,11 @@ export function IntroVideoField({
     if (!file) return;
     setUploadError("");
     if (!config.contentTypes.includes(file.type)) {
-      setUploadError("Tipo não aceito. Envie .mp4 ou .webm.");
+      setUploadError(T.videoTypeNotAccepted);
       return;
     }
     if (file.size > config.maxBytes) {
-      setUploadError(`O arquivo passa de ${formatMb(config.maxBytes)}.`);
+      setUploadError(T.videoTooBig(formatMb(config.maxBytes)));
       return;
     }
 
@@ -137,7 +139,7 @@ export function IntroVideoField({
       onChange(video.id);
     } catch (err) {
       if (!(err instanceof UploadCancelledError) && !(err instanceof DOMException && err.name === "AbortError")) {
-        setUploadError(friendlyErrorMessage(err, "Não foi possível enviar o vídeo."));
+        setUploadError(friendlyErrorMessage(err, T.uploadFailed));
       }
     } finally {
       if (uploadAbort.current === controller) uploadAbort.current = null;
@@ -152,14 +154,14 @@ export function IntroVideoField({
 
   return (
     <div className="space-y-3">
-      <span className="text-sm font-medium leading-none">Vídeo de instrução</span>
+      <span className="text-sm font-medium leading-none">{T.introVideo}</span>
       <div className="flex items-center justify-between gap-4 rounded-md border p-3">
         <div className="space-y-1">
           <Label htmlFor="session-intro-video-enabled" className="font-normal">
-            Mostrar vídeo de instrução às crianças
+            {T.showIntroVideo}
           </Label>
           <p className="text-muted-foreground text-xs">
-            Desligado: as crianças não veem o botão de ver o vídeo.
+            {T.showIntroVideoHelp}
           </p>
         </div>
         <Switch
@@ -173,10 +175,10 @@ export function IntroVideoField({
       {enabled && (
         <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-2">
-            <Label htmlFor="session-intro-video">Qual vídeo</Label>
+            <Label htmlFor="session-intro-video">{T.whichVideo}</Label>
             {previewSrc && (
               <a href={previewSrc} target="_blank" rel="noopener noreferrer" className="text-primary text-sm underline-offset-4 hover:underline">
-                Ver prévia
+                {T.previewVideo}
               </a>
             )}
           </div>
@@ -184,7 +186,7 @@ export function IntroVideoField({
           {loadError ? (
             <div className="flex flex-col items-start gap-2">
               <p role="alert" className="text-destructive text-sm">{loadError}</p>
-              <Button type="button" variant="outline" size="sm" onClick={() => setVideos(null)}>Tentar de novo</Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => setVideos(null)}>{T.tryAgain}</Button>
             </div>
           ) : (
             <Select
@@ -193,12 +195,12 @@ export function IntroVideoField({
               disabled={disabled || videos === null || upload !== null}
             >
               <SelectTrigger id="session-intro-video" className="w-full">
-                <SelectValue placeholder={videos === null ? "Carregando vídeos…" : hasVideos ? "Escolha o vídeo" : "Nenhum vídeo enviado ainda"} />
+                <SelectValue placeholder={videos === null ? T.loadingVideos : hasVideos ? T.chooseVideo : T.noVideosYet} />
               </SelectTrigger>
               <SelectContent>
                 {hasVideos && (
                   <SelectGroup>
-                    <SelectLabel>Vídeos que você já enviou</SelectLabel>
+                    <SelectLabel>{T.yourVideos}</SelectLabel>
                     {videos!.map((video) => (
                       <SelectItem key={video.id} value={video.id}>{video.name}</SelectItem>
                     ))}
@@ -206,10 +208,10 @@ export function IntroVideoField({
                 )}
                 {hasVideos && config.uploadEnabled && <SelectSeparator />}
                 {config.uploadEnabled && (
-                  <SelectItem value={UPLOAD_ITEM}>Enviar novo vídeo… (abre os arquivos do computador)</SelectItem>
+                  <SelectItem value={UPLOAD_ITEM}>{T.uploadNewVideo}</SelectItem>
                 )}
                 {!config.uploadEnabled && !hasVideos && (
-                  <SelectItem value="__sem-envio__" disabled>Envio de arquivo indisponível no momento</SelectItem>
+                  <SelectItem value="__sem-envio__" disabled>{T.uploadUnavailable}</SelectItem>
                 )}
               </SelectContent>
             </Select>
@@ -230,15 +232,15 @@ export function IntroVideoField({
               <div className="flex justify-between gap-2 text-sm">
                 <span className="truncate font-medium">{upload.fileName}</span>
                 <span className="text-muted-foreground shrink-0">
-                  {formatMb(upload.size * upload.progress)} de {formatMb(upload.size)} · {Math.round(upload.progress * 100)}%
+                  {formatMb(upload.size * upload.progress)} {T.of} {formatMb(upload.size)} · {Math.round(upload.progress * 100)}%
                 </span>
               </div>
-              <div className="bg-muted h-2 rounded-full" role="progressbar" aria-label="Envio do vídeo"
+              <div className="bg-muted h-2 rounded-full" role="progressbar" aria-label={T.uploadProgress}
                 aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(upload.progress * 100)}>
                 <div className="bg-primary h-2 rounded-full transition-[width]" style={{ width: `${Math.round(upload.progress * 100)}%` }} />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="session-intro-video-name" className="text-xs">Nome do vídeo (aparece na lista)</Label>
+                <Label htmlFor="session-intro-video-name" className="text-xs">{T.videoName}</Label>
                 <Input
                   id="session-intro-video-name"
                   value={videoName}
@@ -248,7 +250,7 @@ export function IntroVideoField({
               </div>
               <div className="flex justify-end">
                 <Button type="button" variant="outline" size="sm" onClick={() => uploadAbort.current?.abort()}>
-                  Cancelar envio
+                  {T.cancelUpload}
                 </Button>
               </div>
             </div>
@@ -259,8 +261,8 @@ export function IntroVideoField({
           {!upload && (
             <p className="text-muted-foreground text-xs">
               {config.uploadEnabled
-                ? `A sessão guarda o vídeo escolhido. Arquivos .mp4 ou .webm, até ${formatMb(config.maxBytes)}.`
-                : "A sessão guarda o vídeo escolhido. O envio de novos arquivos está indisponível no momento."}
+                ? T.videoHelpUpload(formatMb(config.maxBytes))
+                : T.videoHelpNoUpload}
             </p>
           )}
         </div>

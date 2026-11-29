@@ -8,6 +8,8 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { PasswordInput } from "../components/password-input";
 import { friendlyErrorMessage } from "../lib/researcher-api";
+import { usePanelT } from "../lib/panel-i18n";
+import { PanelLangToggle, PanelNotValidatedBanner } from "../components/panel-lang-toggle";
 
 // Mesmo mínimo do backend (auth.service.ts). O backend confere de novo e é a regra que vale.
 const PASSWORD_MIN_LENGTH = 8;
@@ -23,6 +25,7 @@ function apiBaseUrl(): string | null {
 // Servidor fora do ar ou resposta estranha = tratamos como fechado.
 export function RegisterPage() {
   const navigate = useNavigate();
+  const T = usePanelT();
   const [status, setStatus] = useState<RegistrationStatus>("loading");
   const [formData, setFormData] = useState({ name: "", email: "", password: "", confirm: "" });
   const [error, setError] = useState("");
@@ -49,17 +52,17 @@ export function RegisterPage() {
     setError("");
 
     if (formData.password.length < PASSWORD_MIN_LENGTH) {
-      setError(`A senha precisa ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`);
+      setError(T.passwordTooShort(PASSWORD_MIN_LENGTH));
       return;
     }
     if (formData.password !== formData.confirm) {
-      setError("As senhas não conferem.");
+      setError(T.passwordsDontMatch);
       return;
     }
 
     const baseUrl = apiBaseUrl();
     if (!baseUrl) {
-      setError("Erro ao conectar com o servidor.");
+      setError(T.connectionError);
       return;
     }
 
@@ -82,33 +85,38 @@ export function RegisterPage() {
         return;
       }
       if (!response.ok || !data?.token) {
-        throw new Error(typeof data?.error === "string" ? data.error : "Não foi possível criar a conta.");
+        throw new Error(typeof data?.error === "string" ? data.error : T.registerFailed);
       }
 
       localStorage.setItem("researcherToken", data.token);
       localStorage.setItem("researcher", JSON.stringify(data.researcher));
       navigate("/researcher");
     } catch (err) {
-      setError(friendlyErrorMessage(err, "Erro ao conectar com o servidor."));
+      setError(friendlyErrorMessage(err, T.connectionError));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="bg-muted flex min-h-screen items-center justify-center p-4">
+    <div className="bg-muted flex min-h-screen flex-col">
+      <PanelNotValidatedBanner />
+      <div className="flex justify-end p-4">
+        <PanelLangToggle />
+      </div>
+      <div className="flex flex-1 items-center justify-center p-4 pt-0">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center text-center">
           <div className="bg-primary mb-4 inline-flex size-12 items-center justify-center rounded-lg">
             <FlaskConical className="text-primary-foreground size-6" />
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            {status === "closed" ? "Cadastro fechado" : "Criar conta"}
+            {status === "closed" ? T.registrationClosed : T.createAccount}
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
             {status === "closed"
-              ? "Hub de Pesquisa"
-              : "Crie sua conta de pesquisadora para gerenciar seus experimentos"}
+              ? T.appName
+              : T.registerSubtitle}
           </p>
         </div>
 
@@ -116,7 +124,7 @@ export function RegisterPage() {
           <Card>
             <CardContent className="py-6">
               <p className="text-muted-foreground text-center text-sm" role="status">
-                Carregando...
+                {T.loading}
               </p>
             </CardContent>
           </Card>
@@ -126,14 +134,13 @@ export function RegisterPage() {
           <Card>
             <CardContent className="space-y-4 py-6">
               <p className="text-sm">
-                No momento, as contas de pesquisadora são criadas pela equipe responsável pelo estudo.
+                {T.registrationClosedBody}
               </p>
               <p className="text-muted-foreground text-sm">
-                Se você participa da pesquisa e ainda não tem acesso, peça suas credenciais à
-                responsável pelo estudo.
+                {T.registrationClosedHelp}
               </p>
               <Button asChild className="w-full">
-                <Link to="/login">Ir para o login</Link>
+                <Link to="/login">{T.goToLogin}</Link>
               </Button>
             </CardContent>
           </Card>
@@ -150,7 +157,7 @@ export function RegisterPage() {
                 )}
 
                 <div className="grid gap-2">
-                  <Label htmlFor="name">Nome completo</Label>
+                  <Label htmlFor="name">{T.fullName}</Label>
                   <Input
                     id="name"
                     type="text"
@@ -164,7 +171,7 @@ export function RegisterPage() {
                 </div>
 
                 <div className="grid gap-2">
-                  <Label htmlFor="email">Email</Label>
+                  <Label htmlFor="email">{T.email}</Label>
                   <Input
                     id="email"
                     type="email"
@@ -174,12 +181,12 @@ export function RegisterPage() {
                     disabled={loading}
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    placeholder="pesquisador@universidade.br"
+                    placeholder={T.emailPlaceholder}
                   />
                 </div>
 
                 <div className="grid gap-2">
-                  <Label htmlFor="password">Senha</Label>
+                  <Label htmlFor="password">{T.password}</Label>
                   <PasswordInput
                     id="password"
                     autoComplete="new-password"
@@ -191,12 +198,12 @@ export function RegisterPage() {
                     aria-describedby="password-hint"
                   />
                   <p id="password-hint" className="text-muted-foreground text-xs">
-                    Mínimo de {PASSWORD_MIN_LENGTH} caracteres.
+                    {T.passwordMin(PASSWORD_MIN_LENGTH)}
                   </p>
                 </div>
 
                 <div className="grid gap-2">
-                  <Label htmlFor="confirm">Repetir senha</Label>
+                  <Label htmlFor="confirm">{T.repeatPassword}</Label>
                   <PasswordInput
                     id="confirm"
                     autoComplete="new-password"
@@ -208,7 +215,7 @@ export function RegisterPage() {
                 </div>
 
                 <Button type="submit" className="w-full" disabled={loading}>
-                  {loading ? "Criando conta..." : "Criar conta"}
+                  {loading ? T.creatingAccount : T.createAccount}
                 </Button>
               </form>
             </CardContent>
@@ -217,12 +224,13 @@ export function RegisterPage() {
 
         {status !== "closed" && (
           <p className="text-muted-foreground mt-6 text-center text-sm">
-            Já tem conta?{" "}
+            {T.haveAccount}{" "}
             <Link to="/login" className="text-foreground font-medium underline underline-offset-4">
-              Entrar
+              {T.signIn}
             </Link>
           </p>
         )}
+      </div>
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { PanelLangProvider } from "./lib/panel-i18n";
 import { createBrowserRouter, RouterProvider, redirect } from "react-router";
 import { Toaster } from "./components/ui/sonner";
 import { ResearcherSessionPanelPage } from "./pages/researcher-session-panel";
@@ -43,10 +44,12 @@ const router = createBrowserRouter([
 
 export default function App() {
   return (
-    <>
+    // Idioma do painel da pesquisadora (PT | NO), guardado no navegador.
+    // O jogo da criança não usa: segue o idioma de cada sessão.
+    <PanelLangProvider>
       <RouterProvider router={router} />
       {/* Avisos passageiros de confirmação (ex.: sessão apagada). */}
       <Toaster position="bottom-center" />
-    </>
+    </PanelLangProvider>
   );
 }

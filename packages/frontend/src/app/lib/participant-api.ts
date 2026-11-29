@@ -67,7 +67,7 @@ export interface SessionInfo {
 export async function getParticipantSessionInfo(
   token: string,
   signal?: AbortSignal,
-): Promise<{ language: string; introVideo: SessionIntroVideo }> {
+): Promise<{ language: string; introVideo: SessionIntroVideo; status: string | null; joined: boolean }> {
   if (!token) throw new ApiError(401, "Este link está incompleto. Peça um novo acesso à pesquisadora.");
   const base = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, "");
   if (!base) throw new Error("A conexão não está configurada. Avise a pesquisadora.");
@@ -78,7 +78,12 @@ export async function getParticipantSessionInfo(
   if (!response.ok) throw new ApiError(response.status, "Não foi possível carregar a sessão.");
   const data = await response.json();
   if (typeof data?.language !== "string") throw new Error("O servidor retornou dados de sessão inválidos.");
-  return { language: data.language, introVideo: data.introVideo ?? null };
+  return {
+    language: data.language,
+    introVideo: data.introVideo ?? null,
+    status: typeof data.status === "string" ? data.status : null,
+    joined: data.joined === true,
+  };
 }
 
 // O nome do parceiro está sempre presente; judgment e punishment só chegam

@@ -8,9 +8,12 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { PasswordInput } from "../components/password-input";
 import { friendlyErrorMessage } from "../lib/researcher-api";
+import { usePanelT } from "../lib/panel-i18n";
+import { PanelLangToggle, PanelNotValidatedBanner } from "../components/panel-lang-toggle";
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const T = usePanelT();
 
   const [formData, setFormData] = useState({
     email: "",
@@ -41,7 +44,7 @@ export function LoginPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || "Não foi possível fazer login.");
+        throw new Error(data.error || T.loginFailed);
       }
 
       localStorage.setItem("researcherToken", data.token);
@@ -49,22 +52,27 @@ export function LoginPage() {
 
       navigate("/researcher");
     } catch (err) {
-      setError(friendlyErrorMessage(err, "Erro ao conectar com o servidor."));
+      setError(friendlyErrorMessage(err, T.connectionError));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="bg-muted flex min-h-screen items-center justify-center p-4">
+    <div className="bg-muted flex min-h-screen flex-col">
+      <PanelNotValidatedBanner />
+      <div className="flex justify-end p-4">
+        <PanelLangToggle />
+      </div>
+      <div className="flex flex-1 items-center justify-center p-4 pt-0">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center text-center">
           <div className="bg-primary mb-4 inline-flex size-12 items-center justify-center rounded-lg">
             <FlaskConical className="text-primary-foreground size-6" />
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Hub de Pesquisa</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{T.appName}</h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Entre para gerenciar seus experimentos
+            {T.loginSubtitle}
           </p>
         </div>
 
@@ -78,7 +86,7 @@ export function LoginPage() {
               )}
 
               <div className="grid gap-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email">{T.email}</Label>
                 <Input
                   id="email"
                   type="email"
@@ -87,12 +95,12 @@ export function LoginPage() {
                   disabled={loading}
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="pesquisador@universidade.br"
+                  placeholder={T.emailPlaceholder}
                 />
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="password">Senha</Label>
+                <Label htmlFor="password">{T.password}</Label>
                 <PasswordInput
                   id="password"
                   autoComplete="current-password"
@@ -104,18 +112,19 @@ export function LoginPage() {
               </div>
 
               <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? "Entrando..." : "Entrar"}
+                {loading ? T.signingIn : T.signIn}
               </Button>
             </form>
           </CardContent>
         </Card>
 
         <p className="text-muted-foreground mt-6 text-center text-sm">
-          Não tem conta?{" "}
+          {T.noAccount}{" "}
           <Link to="/register" className="text-foreground font-medium underline underline-offset-4">
-            Criar conta
+            {T.createAccount}
           </Link>
         </p>
+      </div>
       </div>
     </div>
   );

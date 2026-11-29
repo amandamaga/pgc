@@ -1,4 +1,6 @@
 import { clearResearcherAuth } from "../lib/researcher-api";
+import { usePanelT } from "../lib/panel-i18n";
+import { PanelLangToggle, PanelNotValidatedBanner } from "../components/panel-lang-toggle";
 import { Outlet, Link, useNavigate } from "react-router";
 import { FlaskConical, LogOut } from "lucide-react";
 import { Avatar, AvatarFallback } from "../components/ui/avatar";
@@ -9,22 +11,23 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 // Nome e e-mail de quem entrou, gravados pelo login (login.tsx) a partir da
 // resposta de /auth/login. Antes o cabeçalho mostrava sempre o texto de exemplo
 // "Pesquisador / pesquisador@uni.br" (prometido no tutorial de 17/09).
-function readResearcher(): { name: string; email: string } {
+function readResearcher(fallbackName: string): { name: string; email: string } {
   try {
     const stored = JSON.parse(localStorage.getItem("researcher") ?? "null") as
       { name?: unknown; email?: unknown } | null;
     return {
-      name: typeof stored?.name === "string" && stored.name.trim() ? stored.name.trim() : "Pesquisadora",
+      name: typeof stored?.name === "string" && stored.name.trim() ? stored.name.trim() : fallbackName,
       email: typeof stored?.email === "string" ? stored.email : "",
     };
   } catch {
-    return { name: "Pesquisadora", email: "" };
+    return { name: fallbackName, email: "" };
   }
 }
 
 export function DashboardLayout() {
   const navigate = useNavigate();
-  const researcher = readResearcher();
+  const T = usePanelT();
+  const researcher = readResearcher(T.researcherFallback);
 
   const handleLogout = () => {
     clearResearcherAuth();
@@ -41,9 +44,12 @@ export function DashboardLayout() {
             <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center">
               <FlaskConical className="h-4 w-4 text-primary-foreground" />
             </div>
-            <span className="font-semibold text-foreground">Hub de Pesquisa</span>
+            <span className="font-semibold text-foreground">{T.appName}</span>
           </Link>
 
+          <div className="flex items-center gap-3">
+          {/* Idioma do painel (o jogo segue o idioma de cada sessão) */}
+          <PanelLangToggle />
           {/* User Menu */}
           <DropdownMenu>
             {/* O gatilho usa o estilo do Button (buttonVariants) direto no
@@ -63,12 +69,14 @@ export function DashboardLayout() {
             <DropdownMenuContent className="w-48" align="end" sideOffset={8}>
               <DropdownMenuItem variant="destructive" onClick={handleLogout}>
                 <LogOut />
-                <span>Sair</span>
+                <span>{T.signOut}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          </div>
         </div>
       </header>
+      <PanelNotValidatedBanner />
 
       {/* Main Content */}
       <Outlet />

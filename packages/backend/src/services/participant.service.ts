@@ -278,13 +278,18 @@ function toSessionView(session: SessionViewRow): ParticipantStateResult['session
 export async function getParticipantSessionInfo(accessToken: string) {
   const sp = await prisma.sessionParticipant.findUnique({
     where: { accessToken },
-    select: { session: { select: SESSION_VIEW_SELECT } },
+    select: { joinedAt: true, session: { select: SESSION_VIEW_SELECT } },
   });
   if (!sp) {
     throw new SessionBootstrapError('Token inválido ou participante não encontrado.');
   }
   const view = toSessionView(sp.session);
-  return { language: view.language, introVideo: view.introVideo };
+  // joined: esta criança já entrou no jogo antes (apertou COMEÇAR; joinedAt é
+  // gravado na primeira consulta de estado). Quem reabre o link depois disso
+  // volta direto ao jogo, sem a tela de nome (melhoria de 28/11/2026). Quem
+  // nunca entrou passa pela tela de nome e pelo vídeo, mesmo com a sessão
+  // já iniciada.
+  return { language: view.language, introVideo: view.introVideo, status: view.status, joined: sp.joinedAt !== null };
 }
 
 // ---------------------------------------------------------------------------

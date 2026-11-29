@@ -21,6 +21,7 @@ import { ParticipantAccessLinks } from "../components/participant-access";
 import { useSessionDetail } from "./session-detail";
 import { addSessionParticipant, startSession, updateSessionParticipant, ResearcherApiError } from "../lib/researcher-api";
 import { Pencil } from "lucide-react";
+import { usePanelT } from "../lib/panel-i18n";
 
 const SLOTS = ["P1", "P2"] as const;
 
@@ -29,6 +30,7 @@ export function SessionParticipantsPage() {
   const { sessionId = "" } = useParams();
   // Nome, status e recarga vivem no layout da sessao — esta aba so cuida da dupla.
   const { details, loading, reload } = useSessionDetail();
+  const T = usePanelT();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -55,7 +57,7 @@ export function SessionParticipantsPage() {
     if (err instanceof ResearcherApiError && err.status === 401) {
       navigate("/login", { replace: true });
     } else {
-      setError(err instanceof Error ? err.message : "Não foi possível salvar o participante.");
+      setError(err instanceof Error ? err.message : T.saveParticipantFailed);
     }
   }
 
@@ -66,7 +68,7 @@ export function SessionParticipantsPage() {
     const displayName = String(data.get("displayName") ?? "").trim();
     const participantCode = String(data.get("participantCode") ?? "").trim();
     if (!displayName || !participantCode) {
-      setError("Preencha o nome e o código do participante.");
+      setError(T.fillNameAndCode);
       return;
     }
     busy.current = true;
@@ -76,7 +78,7 @@ export function SessionParticipantsPage() {
     try {
       await addSessionParticipant(sessionId, { slot, displayName, participantCode });
       setDrafts((current) => ({ ...current, [slot]: { displayName: "", participantCode: "" } }));
-      setNotice(`${slot} cadastrado com sucesso.`);
+      setNotice(T.slotRegistered(slot));
       refresh();
     } catch (err) {
       reportError(err);
@@ -101,7 +103,7 @@ export function SessionParticipantsPage() {
     const displayName = editDraft.displayName.trim();
     const participantCode = editDraft.participantCode.trim();
     if (!displayName || !participantCode) {
-      setError("Preencha o nome e o código do participante.");
+      setError(T.fillNameAndCode);
       return;
     }
     busy.current = true;
@@ -111,15 +113,15 @@ export function SessionParticipantsPage() {
     try {
       await updateSessionParticipant(sessionId, slot, { displayName, participantCode });
       setEditing(null);
-      setNotice(`${slot} atualizado. O link de acesso continua o mesmo.`);
+      setNotice(T.slotUpdated(slot));
       refresh();
     } catch (err) {
       if (err instanceof ResearcherApiError && err.status === 409 && /já foi iniciada/.test(err.message)) {
         setEditing(null);
-        setError("A sessão já foi iniciada: os participantes não podem mais ser editados.");
+        setError(T.editStarted);
         refresh();
       } else if (err instanceof ResearcherApiError && err.status === 409) {
-        setError("Já existe um participante com esse código nesta sessão.");
+        setError(T.duplicateCode);
       } else {
         reportError(err);
       }
@@ -136,7 +138,7 @@ export function SessionParticipantsPage() {
     setError("");
     try {
       await startSession(sessionId);
-      setNotice("Sessão iniciada. Os participantes receberão a história automaticamente.");
+      setNotice(T.sessionStarted);
       refresh();
     } catch (err) {
       reportError(err);
@@ -163,7 +165,7 @@ export function SessionParticipantsPage() {
           <AlertDescription className="flex flex-col items-start gap-2">
             <span>{error}</span>
             <Button variant="outline" size="sm" disabled={saving || loading} onClick={refresh}>
-              Recarregar participantes
+              {T.reloadParticipants}
             </Button>
           </AlertDescription>
         </Alert>
@@ -183,7 +185,7 @@ export function SessionParticipantsPage() {
                     </span>
                   )}
                   <Badge variant={participant ? "secondary" : "outline"}>
-                    {editing === slot ? "Editando" : participant ? "Cadastrado" : "Pendente"}
+                    {editing === slot ? T.editing : participant ? T.registered : T.pending}
                   </Badge>
                   {participant && details?.status === "WAITING" && editing !== slot && (
                     <Button
@@ -193,10 +195,10 @@ export function SessionParticipantsPage() {
                       className="ml-auto"
                       disabled={saving || editing !== null}
                       onClick={() => startEditing(slot)}
-                      aria-label={`Editar ${slot}`}
+                      aria-label={T.editSlotAria(slot)}
                     >
                       <Pencil />
-                      Editar
+                      {T.edit}
                     </Button>
                   )}
                 </CardTitle>
@@ -212,7 +214,7 @@ export function SessionParticipantsPage() {
                 ) : participant && editing === slot && details?.status === "WAITING" ? (
                   <form onSubmit={(event) => saveEdit(event, slot)} className="space-y-4" aria-busy={saving}>
                     <div className="grid gap-2">
-                      <Label htmlFor={`${slot}-edit-displayName`}>Nome de exibição</Label>
+                      <Label htmlFor={`${slot}-edit-displayName`}>{T.displayName}</Label>
                       <Input
                         id={`${slot}-edit-displayName`}
                         required
@@ -222,7 +224,7 @@ export function SessionParticipantsPage() {
                       />
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor={`${slot}-edit-participantCode`}>Código do participante</Label>
+                      <Label htmlFor={`${slot}-edit-participantCode`}>{T.participantCode}</Label>
                       <Input
                         id={`${slot}-edit-participantCode`}
                         required
@@ -232,19 +234,19 @@ export function SessionParticipantsPage() {
                       />
                     </div>
                     <div className="flex gap-2">
-                      <Button type="submit" size="sm" disabled={saving}>{saving ? "Salvando..." : "Salvar"}</Button>
+                      <Button type="submit" size="sm" disabled={saving}>{saving ? T.saving : T.save}</Button>
                       <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => setEditing(null)}>
-                        Cancelar
+                        {T.cancel}
                       </Button>
                     </div>
-                    <p className="text-muted-foreground text-xs">O link de acesso da criança continua o mesmo depois de salvar.</p>
+                    <p className="text-muted-foreground text-xs">{T.linkStaysSame}</p>
                   </form>
                 ) : participant ? (
                   <p className="text-muted-foreground">
-                    Código: {participant.participantCode}
+                    {T.codeLabel} {participant.participantCode}
                   </p>
                 ) : details?.status !== "WAITING" ? (
-                  <p className="text-muted-foreground">Nenhum participante cadastrado.</p>
+                  <p className="text-muted-foreground">{T.noParticipants}</p>
                 ) : (
                   <form
                     onSubmit={(event) => submit(event, slot)}
@@ -252,7 +254,7 @@ export function SessionParticipantsPage() {
                     aria-busy={saving}
                   >
                     <div className="grid gap-2">
-                      <Label htmlFor={`${slot}-displayName`}>Nome de exibição</Label>
+                      <Label htmlFor={`${slot}-displayName`}>{T.displayName}</Label>
                       <Input
                         id={`${slot}-displayName`}
                         name="displayName"
@@ -268,7 +270,7 @@ export function SessionParticipantsPage() {
                       />
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor={`${slot}-participantCode`}>Código do participante</Label>
+                      <Label htmlFor={`${slot}-participantCode`}>{T.participantCode}</Label>
                       <Input
                         id={`${slot}-participantCode`}
                         name="participantCode"
@@ -284,7 +286,7 @@ export function SessionParticipantsPage() {
                       />
                     </div>
                     <Button type="submit" size="sm" disabled={saving}>
-                      {saving ? "Salvando..." : `Cadastrar ${slot}`}
+                      {saving ? T.saving : T.registerSlot(slot)}
                     </Button>
                   </form>
                 )}
@@ -297,14 +299,14 @@ export function SessionParticipantsPage() {
       {details?.status === "WAITING" && (
         <div>
           <Button disabled={saving || !bothRegistered || editing !== null} onClick={() => setConfirmOpen(true)}>
-            {saving ? "Aguarde..." : "Iniciar sessão"}
+            {saving ? T.wait : T.startSession}
           </Button>
           <p className="text-muted-foreground mt-2 text-sm">
             {!bothRegistered
-              ? "Cadastre P1 e P2 para poder iniciar."
+              ? T.registerBothToStart
               : editing
-                ? "Salve ou cancele a edição antes de iniciar."
-                : "Dá para editar os participantes até iniciar. Depois, nome e código ficam fixos nos dados."}
+                ? T.finishEditFirst
+                : T.editUntilStart}
           </p>
         </div>
       )}
@@ -312,9 +314,9 @@ export function SessionParticipantsPage() {
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Iniciar a sessão?</AlertDialogTitle>
+            <AlertDialogTitle>{T.startSessionTitle}</AlertDialogTitle>
             <AlertDialogDescription>
-              Confira os códigos. Eles são a identificação das crianças na planilha de dados.
+              {T.checkCodes}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <dl className="grid gap-2 rounded-md border p-3 text-sm" data-testid="start-confirm-participants">
@@ -327,7 +329,7 @@ export function SessionParticipantsPage() {
                     <span>{participant?.displayName ?? "—"}</span>
                     <span className="text-muted-foreground">·</span>
                     <span>
-                      código <span className="font-mono font-semibold">{participant?.participantCode ?? "—"}</span>
+                      {T.codeWord} <span className="font-mono font-semibold">{participant?.participantCode ?? "—"}</span>
                     </span>
                   </dd>
                 </div>
@@ -335,12 +337,12 @@ export function SessionParticipantsPage() {
             })}
           </dl>
           <p className="text-muted-foreground text-sm">
-            Depois de iniciar, não dá para corrigir os participantes nem apagar a sessão.
+            {T.afterStartWarning}
           </p>
           <AlertDialogFooter>
-            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogCancel>{T.back}</AlertDialogCancel>
             <AlertDialogAction onClick={() => { void start(); }}>
-              Iniciar sessão
+              {T.startSession}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

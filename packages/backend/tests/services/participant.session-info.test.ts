@@ -28,10 +28,17 @@ beforeEach(() => {
 
 describe('getParticipantSessionInfo', () => {
   it('devolve idioma e vídeo sem marcar presença', async () => {
-    vi.mocked(prisma.sessionParticipant.findUnique).mockResolvedValue({ session: session() } as never);
+    vi.mocked(prisma.sessionParticipant.findUnique).mockResolvedValue({ joinedAt: null, session: session() } as never);
     const info = await getParticipantSessionInfo('tok');
-    expect(info).toEqual({ language: 'no-NO', introVideo: { kind: 'BUILTIN', ref: 'pibic-revisado' } });
+    expect(info).toEqual({ language: 'no-NO', introVideo: { kind: 'BUILTIN', ref: 'pibic-revisado' }, status: 'WAITING', joined: false });
     expect(prisma.sessionParticipant.update).not.toHaveBeenCalled();
+  });
+
+  it('informa se a criança já entrou no jogo (volta direto, sem a tela de nome)', async () => {
+    vi.mocked(prisma.sessionParticipant.findUnique).mockResolvedValue({ joinedAt: new Date(), session: session({ status: 'IN_PROGRESS' }) } as never);
+    const info = await getParticipantSessionInfo('tok');
+    expect(info.status).toBe('IN_PROGRESS');
+    expect(info.joined).toBe(true);
   });
 
   it('sessão sem vídeo → introVideo null', async () => {

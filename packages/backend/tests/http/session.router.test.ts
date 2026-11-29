@@ -30,6 +30,10 @@ vi.mock('../../src/services/export.csv', () => ({
   serializeExportCsv: vi.fn(),
 }));
 
+vi.mock('../../src/services/monitor.service', () => ({
+  getSessionMonitor: vi.fn(),
+}));
+
 vi.mock('../../src/services/export.model.csv', () => ({
   serializeModelExportCsv: vi.fn(),
 }));
@@ -52,6 +56,7 @@ import * as authService from '../../src/services/auth.service';
 import * as exportService from '../../src/services/export.service';
 import * as exportCsv from '../../src/services/export.csv';
 import * as exportModelCsv from '../../src/services/export.model.csv';
+import * as monitorService from '../../src/services/monitor.service';
 import { SessionBootstrapError } from '../../src/services/session.drafts';
 
 // ---------------------------------------------------------------------------
@@ -805,5 +810,54 @@ describe('GET /sessions/:sessionId/export-model.csv', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-disposition']).toContain('session-sess-001.csv');
     expect(res.headers['content-disposition']).not.toContain('model');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// GET /sessions/:sessionId/monitor
+// ---------------------------------------------------------------------------
+
+describe('GET /sessions/:sessionId/monitor', () => {
+  const MOCK_MONITOR = { currentAttempt: 7, currentBlock: 1, rows: [], blocks: [] };
+
+  it('401 sem token de autenticação', async () => {
+    const res = await request(app).get('/sessions/sess-001/monitor');
+    expect(res.status).toBe(401);
+  });
+
+  it('200 com o monitor da sessão, sem cache, para a dona', async () => {
+    vi.mocked(monitorService.getSessionMonitor).mockResolvedValue(MOCK_MONITOR as never);
+    const res = await request(app)
+      .get('/sessions/sess-001/monitor')
+      .set('Authorization', BEARER);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(MOCK_MONITOR);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(monitorService.getSessionMonitor).toHaveBeenCalledWith('sess-001', RES_ID);
+  });
+
+  it('sessão de outra pesquisadora ou inexistente: mesmo erro das exportações', async () => {
+    vi.mocked(monitorService.getSessionMonitor).mockRejectedValue(
+      new SessionBootstrapError('Session não encontrada: sess-999'),
+    );
+    const exportRes = await (async () => {
+      vi.mocked(exportService.buildExportRows).mockRejectedValue(
+        new SessionBootstrapError('Session não encontrada: sess-999'),
+      );
+      return request(app).get('/sessions/sess-999/export-model.csv').set('Authorization', BEARER);
+    })();
+    const res = await request(app)
+      .get('/sessions/sess-999/monitor')
+      .set('Authorization', BEARER);
+    expect(res.status).toBe(exportRes.status);
+    expect(res.body).toEqual(exportRes.body);
+  });
+
+  it('500 em erro inesperado', async () => {
+    vi.mocked(monitorService.getSessionMonitor).mockRejectedValue(new Error('DB'));
+    const res = await request(app)
+      .get('/sessions/sess-001/monitor')
+      .set('Authorization', BEARER);
+    expect(res.status).toBe(500);
   });
 });

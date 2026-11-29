@@ -83,10 +83,10 @@ describe('/intro-videos', () => {
 
 describe('GET /participant/session-info', () => {
   it('200 com idioma e vídeo', async () => {
-    vi.mocked(participantService.getParticipantSessionInfo).mockResolvedValue({ language: 'no-NO', introVideo: null });
+    vi.mocked(participantService.getParticipantSessionInfo).mockResolvedValue({ language: 'no-NO', introVideo: null, status: 'WAITING', joined: false });
     const res = await request(app).get('/participant/session-info').set('Authorization', 'Bearer tok');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ language: 'no-NO', introVideo: null });
+    expect(res.body).toEqual({ language: 'no-NO', introVideo: null, status: 'WAITING', joined: false });
     expect(participantService.getParticipantSessionInfo).toHaveBeenCalledWith('tok');
   });
   it('401 com token inválido', async () => {

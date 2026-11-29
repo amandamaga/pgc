@@ -9,9 +9,11 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Skeleton } from "./ui/skeleton";
 import { getParticipantAccess, ResearcherApiError, type ParticipantAccess } from "../lib/researcher-api";
+import { usePanelT } from "../lib/panel-i18n";
 
 export function ParticipantAccessLinks({ sessionId }: { sessionId: string }) {
   const navigate = useNavigate();
+  const T = usePanelT();
   const [access, setAccess] = useState<ParticipantAccess[] | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -34,17 +36,17 @@ export function ParticipantAccessLinks({ sessionId }: { sessionId: string }) {
     }).catch((err: unknown) => {
       if (controller.signal.aborted) return;
       if (err instanceof ResearcherApiError && err.status === 401) navigate("/login", { replace: true });
-      else setError(err instanceof Error ? err.message : "Não foi possível carregar os acessos.");
+      else setError(err instanceof Error ? err.message : T.loadAccessFailed);
     });
     return () => controller.abort();
   }, [sessionId, revision, navigate]);
 
   return (
-    <section className="space-y-4 border-t pt-6" aria-label="Acesso dos participantes">
+    <section className="space-y-4 border-t pt-6" aria-label={T.participantAccess}>
       <div>
-        <h2 className="text-base font-medium">Acesso dos participantes</h2>
+        <h2 className="text-base font-medium">{T.participantAccess}</h2>
         <p className="text-muted-foreground mt-1 text-sm">
-          Cada participante deve abrir o seu próprio link para entrar no jogo.
+          {T.participantAccessHelp}
         </p>
       </div>
 
@@ -53,20 +55,20 @@ export function ParticipantAccessLinks({ sessionId }: { sessionId: string }) {
           <AlertDescription className="flex flex-col items-start gap-2">
             <span>{error}</span>
             <Button variant="outline" size="sm" onClick={() => setRevision((value) => value + 1)}>
-              Tentar novamente
+              {T.tryAgain}
             </Button>
           </AlertDescription>
         </Alert>
       ) : access === null ? (
         <div className="grid gap-6 sm:grid-cols-2">
-          <span className="sr-only" role="status">Carregando acessos</span>
+          <span className="sr-only" role="status">{T.loadingAccess}</span>
           {[0, 1].map((row) => (
             <Skeleton key={row} className="h-72 w-full" />
           ))}
         </div>
       ) : access.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          Cadastre os participantes para gerar os acessos.
+          {T.registerToGetAccess}
         </p>
       ) : (
         <div className="grid gap-6 sm:grid-cols-2">
@@ -91,12 +93,12 @@ export function ParticipantAccessLinks({ sessionId }: { sessionId: string }) {
                         value={link}
                         size={160}
                         marginSize={0}
-                        title={`Acesso de ${participant.slot}`}
+                        title={T.accessOf(participant.slot)}
                       />
                     </div>
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor={inputId}>Link de acesso</Label>
+                    <Label htmlFor={inputId}>{T.accessLink}</Label>
                     <Input
                       id={inputId}
                       readOnly
@@ -114,13 +116,13 @@ export function ParticipantAccessLinks({ sessionId }: { sessionId: string }) {
                         await navigator.clipboard.writeText(link);
                         setNotice("");
                         setCopiedSlot(participant.slot);
-                        toast.success(`Link de ${participant.slot} (${participant.displayName}) copiado`);
+                        toast.success(T.linkCopied(participant.slot, participant.displayName));
                       } catch {
-                        setNotice("Não deu para copiar sozinho. Selecione e copie o link no campo acima.");
+                        setNotice(T.copyManually);
                       }
                     }}
                   >
-                    {copiedSlot === participant.slot ? "Copiado ✓" : "Copiar link"}
+                    {copiedSlot === participant.slot ? T.copied : T.copyLink}
                   </Button>
                 </CardContent>
               </Card>

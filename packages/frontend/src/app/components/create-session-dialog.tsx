@@ -7,13 +7,15 @@ import { Label } from "./ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
 import { IntroVideoField } from "./intro-video-field";
+import { usePanelLang, usePanelT } from "../lib/panel-i18n";
 import {
   createSession,
   formatLanguage,
   NORWEGIAN_TEXTS_VALIDATED,
   ResearcherApiError,
   SEQUENCE_PRESETS,
-  SESSION_LANGUAGE_LABELS,
+  SESSION_LANGUAGES,
+  sessionLanguageLabel,
   type BlockConditions,
   type Condition,
   type SessionLanguage,
@@ -30,6 +32,9 @@ function isComplete(blocks: BlockChoice[]): blocks is BlockConditions {
 
 export function CreateSessionDialog({ onCreated }: { onCreated: () => void }) {
   const navigate = useNavigate();
+  const T = usePanelT();
+  // Re-renderiza os rótulos de idioma (vêm de researcher-api) ao trocar o idioma do painel.
+  usePanelLang();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [blocks, setBlocks] = useState<BlockChoice[]>(EMPTY_BLOCKS);
@@ -83,7 +88,7 @@ export function CreateSessionDialog({ onCreated }: { onCreated: () => void }) {
         navigate("/login", { replace: true });
         return;
       }
-      setError(err instanceof Error ? err.message : "Não foi possível criar a sessão.");
+      setError(err instanceof Error ? err.message : T.createFailed);
     } finally {
       submitting.current = false;
       setSaving(false);
@@ -97,26 +102,26 @@ export function CreateSessionDialog({ onCreated }: { onCreated: () => void }) {
       setOpen(value);
       setError("");
     }}>
-      <DialogTrigger asChild><Button size="sm">Criar sessão</Button></DialogTrigger>
+      <DialogTrigger asChild><Button size="sm">{T.createSession}</Button></DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         {/* Alinhamento (documentação de 27/11, H9): em telas estreitas o título
             ficava centralizado e os botões empilhados, enquanto os campos ficam à
             esquerda. Agora título à esquerda e botões lado a lado em qualquer largura. */}
         <DialogHeader className="text-left sm:text-left">
-          <DialogTitle>Criar sessão</DialogTitle>
-          <DialogDescription>Defina o nome, a condição de cada bloco, o idioma e o vídeo de instrução.</DialogDescription>
+          <DialogTitle>{T.createSession}</DialogTitle>
+          <DialogDescription>{T.createSessionSubtitle}</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4" aria-busy={saving}>
           <div className="space-y-2">
-            <Label htmlFor="session-name">Nome da sessão</Label>
+            <Label htmlFor="session-name">{T.sessionName}</Label>
             <Input id="session-name" required value={name} onChange={(event) => setName(event.target.value)} disabled={saving} />
           </div>
 
           <fieldset disabled={saving} className="space-y-3">
-            <legend className="mb-1 text-sm font-medium leading-none">Condição de cada bloco</legend>
+            <legend className="mb-1 text-sm font-medium leading-none">{T.blockConditions}</legend>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-muted-foreground">Atalhos:</span>
+              <span className="text-xs text-muted-foreground">{T.shortcuts}</span>
               {Object.entries(SEQUENCE_PRESETS).map(([label, conditions]) => (
                 <Button
                   key={label}
@@ -124,7 +129,7 @@ export function CreateSessionDialog({ onCreated }: { onCreated: () => void }) {
                   variant="outline"
                   size="sm"
                   className="h-7 px-2.5 text-xs"
-                  aria-label={`Preencher os blocos com ${label}`}
+                  aria-label={T.fillBlocksWith(label)}
                   onClick={() => setBlocks([...conditions])}
                 >
                   {label}
@@ -136,7 +141,7 @@ export function CreateSessionDialog({ onCreated }: { onCreated: () => void }) {
               {blocks.map((value, index) => (
                 <div key={index} className="flex items-center gap-2">
                   <Label htmlFor={`session-block-${index + 1}`} className="w-16 shrink-0 font-normal">
-                    Bloco {index + 1}
+                    {T.block} {index + 1}
                   </Label>
                   {/* value={undefined} mostra o "—" (bloco ainda sem condição). */}
                   <Select value={value || undefined} onValueChange={(v) => setBlock(index, v as BlockChoice)}>
@@ -152,13 +157,13 @@ export function CreateSessionDialog({ onCreated }: { onCreated: () => void }) {
             </div>
 
             <p className="text-sm text-muted-foreground" aria-live="polite">
-              Sequência: <span className="font-mono font-medium text-foreground">{preview}</span>
+              {T.sequenceLabel} <span className="font-mono font-medium text-foreground">{preview}</span>
             </p>
           </fieldset>
 
           <fieldset disabled={saving} className="space-y-2">
             <legend className="mb-2 text-sm font-medium leading-none">
-              Idioma do jogo <span className="text-destructive" aria-hidden="true">*</span>
+              {T.gameLanguage} <span className="text-destructive" aria-hidden="true">*</span>
             </legend>
             <RadioGroup
               value={language}
@@ -166,7 +171,7 @@ export function CreateSessionDialog({ onCreated }: { onCreated: () => void }) {
               className="grid grid-cols-2 gap-2"
               aria-required="true"
             >
-              {(Object.keys(SESSION_LANGUAGE_LABELS) as SessionLanguage[]).map((code) => (
+              {SESSION_LANGUAGES.map((code) => (
                 <Label
                   key={code}
                   htmlFor={`session-language-${code}`}
@@ -174,9 +179,9 @@ export function CreateSessionDialog({ onCreated }: { onCreated: () => void }) {
                 >
                   <RadioGroupItem id={`session-language-${code}`} value={code} />
                   <span className="flex flex-col">
-                    {SESSION_LANGUAGE_LABELS[code]}
+                    {sessionLanguageLabel(code)}
                     {code === "no-NO" && !NORWEGIAN_TEXTS_VALIDATED && (
-                      <span className="text-xs text-amber-700">textos em validação</span>
+                      <span className="text-xs text-amber-700">{T.textsInValidation}</span>
                     )}
                   </span>
                 </Label>
@@ -184,11 +189,11 @@ export function CreateSessionDialog({ onCreated }: { onCreated: () => void }) {
             </RadioGroup>
             {language === "no-NO" && !NORWEGIAN_TEXTS_VALIDATED && (
               <p role="note" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                Os textos em norueguês ainda não foram aprovados pela pesquisadora responsável. Use só para teste, não com crianças.
+                {T.norwegianWarning}
               </p>
             )}
             <p className="text-xs text-muted-foreground">
-              Não pode ser alterado depois de criar. Nomes dos personagens e das crianças não são traduzidos.
+              {T.languageFixedHelp}
             </p>
           </fieldset>
 
@@ -203,17 +208,17 @@ export function CreateSessionDialog({ onCreated }: { onCreated: () => void }) {
 
           {language !== "" && complete && (
             <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-              Resumo: <span className="font-mono font-medium text-foreground">{preview}</span>
+              {T.summary} <span className="font-mono font-medium text-foreground">{preview}</span>
               {" · "}{formatLanguage(language)}
-              {" · "}{videoEnabled ? (videoId ? "com vídeo" : "escolha o vídeo") : "sem vídeo"}
+              {" · "}{videoEnabled ? (videoId ? T.withVideo : T.chooseVideoShort) : T.withoutVideo}
             </p>
           )}
 
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter className="flex-row justify-end gap-2">
-            <Button type="button" variant="outline" disabled={saving} onClick={() => { setOpen(false); resetForm(); }}>Cancelar</Button>
+            <Button type="button" variant="outline" disabled={saving} onClick={() => { setOpen(false); resetForm(); }}>{T.cancel}</Button>
             <Button type="submit" disabled={saving || !canCreate}>
-              {saving ? "Criando..." : uploading ? "Enviando vídeo…" : "Criar sessão"}
+              {saving ? T.creating : uploading ? T.uploadingVideo : T.createSession}
             </Button>
           </DialogFooter>
         </form>

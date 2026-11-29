@@ -7,34 +7,36 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Skeleton } from "../components/ui/skeleton";
 import {
   downloadSessionExport,
+  getSessionMonitor,
   getSessionPanel,
   ResearcherApiError,
   saveResearcherFile,
   type SessionExportKind,
+  type SessionMonitor,
   type SessionPanel,
 } from "../lib/researcher-api";
+import { MonitorBlockTable } from "../components/monitor-block-table";
+import { CumulativeCcChart } from "../components/cumulative-cc-chart";
 import type { Stage } from "../lib/participant-api";
+import { formatPanelDate, usePanelLang, usePanelT, type PanelStrings } from "../lib/panel-i18n";
 
-const stageLabels: Record<Stage, string> = {
-  WAITING_SESSION: "Aguardando início",
-  JUDGMENT: "Respondendo justo/injusto",
-  WAITING_JUDGMENT_PARTNER: "Aguardando julgamento do parceiro",
-  PUNISHMENT: "Respondendo punir/não punir",
-  WAITING_PUNISHMENT_PARTNER: "Aguardando punição do parceiro",
-  RESULT: "Visualizando resultado",
-  WAITING_RESULT_PARTNER: "Aguardando confirmação do parceiro",
-  COMPLETED: "Concluído",
-};
+function stageLabels(T: PanelStrings): Record<Stage, string> {
+  return {
+    WAITING_SESSION: T.stageWaitingSession,
+    JUDGMENT: T.stageJudgment,
+    WAITING_JUDGMENT_PARTNER: T.stageWaitingJudgment,
+    PUNISHMENT: T.stagePunishment,
+    WAITING_PUNISHMENT_PARTNER: T.stageWaitingPunishment,
+    RESULT: T.stageResult,
+    WAITING_RESULT_PARTNER: T.stageWaitingResult,
+    COMPLETED: T.stageCompleted,
+  };
+}
 
 // Atualização automática do painel e nova tentativa depois de um erro.
 const REFRESH_MS = 2000;
 const RETRY_MS = 3000;
 
-const dateFormat = new Intl.DateTimeFormat("pt-BR", {
-  dateStyle: "short",
-  timeStyle: "short",
-});
-const dateLabel = (value: string | null) => (value ? dateFormat.format(new Date(value)) : "—");
 
 export function ResearcherSessionPanelPage() {
   const { sessionId } = useParams();
@@ -44,7 +46,14 @@ export function ResearcherSessionPanelPage() {
 
 function SessionPanelView({ sessionId }: { sessionId: string }) {
   const navigate = useNavigate();
+  const T = usePanelT();
+  const { lang } = usePanelLang();
+  const dateLabel = (value: string | null) => formatPanelDate(value, lang);
   const [panel, setPanel] = useState<SessionPanel | null>(null);
+  // Acompanhamento da partida (tabela do bloco atual + gráfico). Falhar aqui
+  // não derruba o painel: fica o último dado bom e um aviso discreto.
+  const [monitor, setMonitor] = useState<SessionMonitor | null>(null);
+  const [monitorError, setMonitorError] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
@@ -66,7 +75,7 @@ function SessionPanelView({ sessionId }: { sessionId: string }) {
         navigate("/login", { replace: true });
         return;
       }
-      setExportError(err instanceof Error ? err.message : "Não foi possível exportar os dados da sessão.");
+      setExportError(err instanceof Error ? err.message : T.exportFailed);
     } finally {
       setExporting(null);
     }
@@ -78,9 +87,21 @@ function SessionPanelView({ sessionId }: { sessionId: string }) {
     async function load() {
       setLoading(true);
       try {
-        const data = await getSessionPanel(sessionId, controller.signal);
+        const [data, monitorResult] = await Promise.all([
+          getSessionPanel(sessionId, controller.signal),
+          getSessionMonitor(sessionId, controller.signal).then(
+            (value) => ({ ok: true as const, value }),
+            () => ({ ok: false as const }),
+          ),
+        ]);
         if (controller.signal.aborted) return;
         setPanel(data);
+        if (monitorResult.ok) {
+          setMonitor(monitorResult.value);
+          setMonitorError(false);
+        } else {
+          setMonitorError(true);
+        }
         setError("");
         setRetrying(false);
         setUpdatedAt(new Date().toISOString());
@@ -91,7 +112,7 @@ function SessionPanelView({ sessionId }: { sessionId: string }) {
           navigate("/login", { replace: true });
           return;
         }
-        setError(err instanceof Error ? err.message : "Não foi possível atualizar o painel.");
+        setError(err instanceof Error ? err.message : T.panelRefreshFailed);
         if (err instanceof ResearcherApiError && (err.status === 403 || err.status === 404)) {
           // Sessão inexistente ou de outra pesquisadora: tentar de novo não resolve.
           setPanel(null);
@@ -113,10 +134,10 @@ function SessionPanelView({ sessionId }: { sessionId: string }) {
 
   const metrics = panel
     ? ([
-        ["Tentativa atual", panel.progress.activeAttemptNumber ?? "—"],
-        ["Tentativas criadas", panel.progress.totalAttempts],
-        ["Finalizadas", panel.progress.finalizedAttempts],
-        ["Confirmadas pela dupla", panel.progress.acknowledgedAttempts],
+        [T.currentAttempt, panel.progress.activeAttemptNumber ?? "—"],
+        [T.attemptsCreated, panel.progress.totalAttempts],
+        [T.finalized, panel.progress.finalizedAttempts],
+        [T.confirmedByPair, panel.progress.acknowledgedAttempts],
       ] as const)
     : [];
 
@@ -129,7 +150,7 @@ function SessionPanelView({ sessionId }: { sessionId: string }) {
           disabled={loading}
           onClick={() => setRevision((value) => value + 1)}
         >
-          Atualizar painel
+          {T.refreshPanel}
         </Button>
       </div>
 
@@ -137,10 +158,10 @@ function SessionPanelView({ sessionId }: { sessionId: string }) {
         <Alert variant="destructive" role="alert">
           <AlertDescription className="flex flex-col items-start gap-2">
             <span>{error}</span>
-            {panel && <span>Os dados abaixo são da última atualização bem-sucedida.</span>}
-            {retrying && <span>O painel continua tentando sozinho a cada poucos segundos.</span>}
+            {panel && <span>{T.lastGoodData}</span>}
+            {retrying && <span>{T.panelRetrying}</span>}
             <Button variant="outline" size="sm" onClick={() => setRevision((value) => value + 1)}>
-              Tentar novamente
+              {T.tryAgain}
             </Button>
           </AlertDescription>
         </Alert>
@@ -148,7 +169,7 @@ function SessionPanelView({ sessionId }: { sessionId: string }) {
 
       {!panel && loading && (
         <div className="space-y-6">
-          <span className="sr-only" role="status">Carregando painel</span>
+          <span className="sr-only" role="status">{T.loadingPanel}</span>
           <Skeleton className="h-36 w-full" />
           <div className="grid gap-6 sm:grid-cols-2">
             <Skeleton className="h-44 w-full" />
@@ -161,7 +182,7 @@ function SessionPanelView({ sessionId }: { sessionId: string }) {
         <>
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Progresso da sessão</CardTitle>
+              <CardTitle className="text-base">{T.sessionProgress}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -173,15 +194,29 @@ function SessionPanelView({ sessionId }: { sessionId: string }) {
                 ))}
               </dl>
               <p className="text-muted-foreground text-sm">
-                Finalizadas: resultado resolvido. Confirmadas: os dois participantes já
-                confirmaram o resultado.
+                {T.progressLegend}
               </p>
               <p className="text-muted-foreground text-sm">
-                Início: {dateLabel(panel.session.startedAt)} · Encerramento:{" "}
-                {dateLabel(panel.session.completedAt)}
+                {T.startEnd(dateLabel(panel.session.startedAt), dateLabel(panel.session.completedAt))}
               </p>
             </CardContent>
           </Card>
+
+          {monitor && monitor.rows.length > 0 && (
+            <section className="space-y-2">
+              {monitorError && (
+                <p role="status" className="text-sm text-amber-800">{T.monitorLoadFailed}</p>
+              )}
+              <div className="space-y-6">
+                <MonitorBlockTable
+                  monitor={monitor}
+                  p1Name={panel.participants.find((item) => item.slot === "P1")?.displayName ?? "P1"}
+                  p2Name={panel.participants.find((item) => item.slot === "P2")?.displayName ?? "P2"}
+                />
+                <CumulativeCcChart monitor={monitor} />
+              </div>
+            </section>
+          )}
 
           <div className="grid gap-6 sm:grid-cols-2">
             {(["P1", "P2"] as const).map((slot) => {
@@ -198,21 +233,21 @@ function SessionPanelView({ sessionId }: { sessionId: string }) {
                     {participant ? (
                       <>
                         <p className="text-muted-foreground">
-                          Código: {participant.participantCode}
+                          {T.codeLabel} {participant.participantCode}
                         </p>
                         <Badge variant="secondary">
-                          {stageLabels[participant.stage] ?? "Estado desconhecido"}
+                          {stageLabels(T)[participant.stage] ?? T.stageUnknown}
                         </Badge>
                         <p className="text-muted-foreground">
-                          Primeiro acesso:{" "}
-                          {participant.joinedAt ? dateLabel(participant.joinedAt) : "Ainda não acessou"}
+                          {T.firstAccess}{" "}
+                          {participant.joinedAt ? dateLabel(participant.joinedAt) : T.notAccessedYet}
                         </p>
                         <p className="text-muted-foreground">
-                          Último acesso: {dateLabel(participant.lastSeenAt)}
+                          {T.lastAccess} {dateLabel(participant.lastSeenAt)}
                         </p>
                       </>
                     ) : (
-                      <p className="text-muted-foreground">Participante não cadastrado.</p>
+                      <p className="text-muted-foreground">{T.participantNotRegistered}</p>
                     )}
                   </CardContent>
                 </Card>
@@ -222,12 +257,11 @@ function SessionPanelView({ sessionId }: { sessionId: string }) {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Exportar dados</CardTitle>
+              <CardTitle className="text-base">{T.exportData}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <p className="text-muted-foreground text-sm">
-                Os arquivos são gerados pelo servidor a partir das tentativas registradas.
-                Exportar antes do encerramento traz apenas o que já foi resolvido.
+                {T.exportHelp}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -235,14 +269,14 @@ function SessionPanelView({ sessionId }: { sessionId: string }) {
                   disabled={exporting !== null}
                   onClick={() => { void handleExport("raw"); }}
                 >
-                  {exporting === "raw" ? "Baixando..." : "Baixar CSV completo"}
+                  {exporting === "raw" ? T.downloading : T.downloadFullCsv}
                 </Button>
                 <Button
                   variant="outline"
                   disabled={exporting !== null}
                   onClick={() => { void handleExport("model"); }}
                 >
-                  {exporting === "model" ? "Baixando..." : "Baixar CSV para modelagem"}
+                  {exporting === "model" ? T.downloading : T.downloadModelCsv}
                 </Button>
               </div>
               {exportError && (
@@ -254,10 +288,10 @@ function SessionPanelView({ sessionId }: { sessionId: string }) {
           </Card>
 
           <p className="text-muted-foreground text-xs">
-            Última atualização: {dateLabel(updatedAt)}.{" "}
+            {T.lastUpdate} {dateLabel(updatedAt)}.{" "}
             {panel.session.status === "COMPLETED"
-              ? "Sessão encerrada."
-              : "Atualização automática a cada 2 segundos."}
+              ? T.sessionEnded
+              : T.autoRefresh}
           </p>
         </>
       )}

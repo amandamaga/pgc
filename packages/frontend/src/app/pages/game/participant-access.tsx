@@ -42,6 +42,11 @@ export function ParticipantAccessPage() {
           lang: langFromSessionLanguage(info.language),
           videoSrc: info.introVideo ? introVideoSrc(info.introVideo) ?? "" : null,
         });
+        // A criança já tinha entrado no jogo (apertou COMEÇAR antes): quem
+        // reabre o link — outra aba, outro navegador, outro dispositivo — volta
+        // direto ao jogo, no ponto em que parou, sem passar de novo pela tela
+        // de nome (28/11/2026). Quem nunca entrou vê a tela de nome e o vídeo.
+        if (info.joined) setStarted(true);
       })
       .catch(() => {
         if (controller.signal.aborted) return;

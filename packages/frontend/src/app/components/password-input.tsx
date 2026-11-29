@@ -3,13 +3,15 @@ import { Eye, EyeOff } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { cn } from "./ui/utils";
+import { usePanelT } from "../lib/panel-i18n";
 
 // Campo de senha com o "olhinho" para mostrar/ocultar o que foi digitado.
 // Aceita as mesmas props do <Input> (id, value, onChange, autoComplete, required...),
 // exceto `type`, que o próprio componente controla.
 export function PasswordInput({ className, disabled, ...props }: Omit<ComponentProps<"input">, "type">) {
   const [visible, setVisible] = useState(false);
-  const label = visible ? "Ocultar senha" : "Mostrar senha";
+  const T = usePanelT();
+  const label = visible ? T.hidePassword : T.showPassword;
 
   return (
     <div className="relative">

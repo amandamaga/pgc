@@ -15,11 +15,13 @@ import {
   ResearcherApiError,
   type SessionDetails,
 } from "../lib/researcher-api";
+import { usePanelLang, usePanelT } from "../lib/panel-i18n";
+import { statusLabel } from "../components/researcher-sessions";
 
-const statuses = {
-  WAITING: { label: "Aguardando início", variant: "outline" },
-  IN_PROGRESS: { label: "Em execução", variant: "default" },
-  COMPLETED: { label: "Concluída", variant: "secondary" },
+const STATUS_VARIANTS = {
+  WAITING: "outline",
+  IN_PROGRESS: "default",
+  COMPLETED: "secondary",
 } as const;
 
 export interface SessionDetailContext {
@@ -36,6 +38,9 @@ export function SessionDetailPage() {
   const { sessionId = "" } = useParams();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const T = usePanelT();
+  // Re-renderiza os rótulos que vêm de researcher-api ao trocar o idioma.
+  usePanelLang();
   const [details, setDetails] = useState<SessionDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -51,7 +56,7 @@ export function SessionDetailPage() {
     }).catch((err: unknown) => {
       if (controller.signal.aborted) return;
       if (err instanceof ResearcherApiError && err.status === 401) navigate("/login", { replace: true });
-      else setError(err instanceof Error ? err.message : "Não foi possível carregar a sessão.");
+      else setError(err instanceof Error ? err.message : T.loadSessionFailed);
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
     });
@@ -61,7 +66,7 @@ export function SessionDetailPage() {
   // A aba vem da URL, nao de estado local: recarregar a pagina ou usar o botao
   // voltar do navegador continua caindo onde a pesquisadora estava.
   const tab = pathname.endsWith("/monitor") ? "monitor" : "participants";
-  const status = details ? statuses[details.status] : undefined;
+  const status = details ? { variant: STATUS_VARIANTS[details.status], label: statusLabel(T, details.status) } : undefined;
 
   return (
     <main className="flex-1 p-6 lg:p-8">
@@ -73,7 +78,7 @@ export function SessionDetailPage() {
           onClick={() => navigate("/researcher")}
         >
           <ArrowLeft />
-          Sessões
+          {T.backToSessions}
         </Button>
 
         <div className="mb-6">
@@ -81,7 +86,7 @@ export function SessionDetailPage() {
             <Skeleton className="h-8 w-64" />
           ) : (
             <h1 className="text-2xl font-semibold tracking-tight">
-              {details?.name ?? "Sessão"}
+              {details?.name ?? T.colSession}
             </h1>
           )}
           <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-2 text-sm">
@@ -89,19 +94,19 @@ export function SessionDetailPage() {
             {details && (
               <>
                 <span>
-                  Sequência <span className="font-mono">{formatSequence(details.blockConditions)}</span>
+                  {T.sequenceWord} <span className="font-mono">{formatSequence(details.blockConditions)}</span>
                 </span>
                 <span aria-hidden="true">·</span>
                 {/* Idioma e vídeo ficam fixos na sessão (guardados na criação). */}
                 <span>
-                  Idioma <span className="text-foreground">{formatLanguage(details.language)}</span>
+                  {T.languageWord} <span className="text-foreground">{formatLanguage(details.language)}</span>
                   {details.language === "no-NO" && !NORWEGIAN_TEXTS_VALIDATED && (
-                    <span className="text-amber-700"> (textos em validação)</span>
+                    <span className="text-amber-700"> ({T.textsInValidation})</span>
                   )}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  Vídeo de instrução <span className="text-foreground">{formatIntroVideo(details.introVideo)}</span>
+                  {T.introVideo} <span className="text-foreground">{formatIntroVideo(details.introVideo)}</span>
                 </span>
               </>
             )}
@@ -121,8 +126,8 @@ export function SessionDetailPage() {
           }
         >
           <TabsList className="mb-6">
-            <TabsTrigger value="participants">Participantes</TabsTrigger>
-            <TabsTrigger value="monitor">Monitoramento</TabsTrigger>
+            <TabsTrigger value="participants">{T.tabParticipants}</TabsTrigger>
+            <TabsTrigger value="monitor">{T.tabMonitor}</TabsTrigger>
           </TabsList>
           <TabsContent value={tab}>
             <Outlet context={{ details, loading, reload }} />

@@ -30,6 +30,7 @@ import {
 import { buildExportRows } from '../services/export.service';
 import { serializeExportCsv } from '../services/export.csv';
 import { serializeModelExportCsv } from '../services/export.model.csv';
+import { getSessionMonitor } from '../services/monitor.service';
 
 export const sessionRouter = Router();
 
@@ -266,6 +267,21 @@ sessionRouter.get('/:sessionId/panel', async (req: Request, res: Response, next:
     const panel = await getSessionPanel(sessionId, req.researcherId!);
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json(panel);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// GET /sessions/:sessionId/monitor — tabela do bloco atual e frequência cumulada
+// ---------------------------------------------------------------------------
+
+sessionRouter.get('/:sessionId/monitor', async (req: Request, res: Response, next: NextFunction) => {
+  const sessionId = req.params['sessionId'] as string;
+  try {
+    const monitor = await getSessionMonitor(sessionId, req.researcherId!);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json(monitor);
   } catch (err) {
     next(err);
   }
