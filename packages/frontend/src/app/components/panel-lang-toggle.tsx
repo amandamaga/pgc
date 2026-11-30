@@ -1,5 +1,6 @@
 import { Check, ChevronDown, Globe } from "lucide-react";
 import { cn } from "./ui/utils";
+import { buttonVariants } from "./ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,14 +11,14 @@ import { PANEL_NORWEGIAN_VALIDATED, usePanelLang, usePanelT, type PanelLang } fr
 
 // Nome de cada idioma escrito no próprio idioma, para quem não lê o outro
 // conseguir achar o seu.
-const OPTIONS: { value: PanelLang; name: string; htmlLang: string }[] = [
-  { value: "pt", name: "Português", htmlLang: "pt-BR" },
-  { value: "no", name: "Norsk", htmlLang: "nb" },
+const OPTIONS: { value: PanelLang; code: string; name: string; htmlLang: string }[] = [
+  { value: "pt", code: "PT", name: "Português", htmlLang: "pt-BR" },
+  { value: "no", code: "NO", name: "Norsk", htmlLang: "nb" },
 ];
 
 /**
- * Seletor de idioma do painel da pesquisadora: menu com globo e o nome do
- * idioma atual (29/11/2026; antes eram dois botões PT | NO). Troca só a
+ * Seletor de idioma do painel da pesquisadora: menu com globo e a sigla do
+ * idioma atual (o menu mostra os nomes inteiros) (29/11/2026; antes eram dois botões PT | NO). Troca só a
  * interface da pesquisadora; o jogo segue o idioma de cada sessão. A escolha
  * fica no navegador (panel-i18n.ts).
  */
@@ -29,14 +30,13 @@ export function PanelLangToggle({ className }: { className?: string }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`${T.languageSwitchLabel}: ${current.name}`}
-        className={cn(
-          "inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-foreground",
-          className,
-        )}
+        // Mesmo estilo do menu da pesquisadora no cabeçalho (botão "ghost"),
+        // para os dois gatilhos parecerem da mesma família.
+        className={cn(buttonVariants({ variant: "ghost" }), "h-10 gap-1.5 px-3 data-[state=open]:bg-accent", className)}
       >
-        <Globe className="size-4" aria-hidden="true" />
-        <span lang={current.htmlLang}>{current.name}</span>
-        <ChevronDown className="size-3.5 opacity-60" aria-hidden="true" />
+        <Globe className="size-4 text-muted-foreground" aria-hidden="true" />
+        <span className="text-sm font-medium" title={current.name}>{current.code}</span>
+        <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-36">
         {OPTIONS.map((option) => (

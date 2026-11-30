@@ -2,7 +2,7 @@ import { clearResearcherAuth } from "../lib/researcher-api";
 import { usePanelT } from "../lib/panel-i18n";
 import { PanelLangToggle, PanelNotValidatedBanner } from "../components/panel-lang-toggle";
 import { Outlet, Link, useNavigate } from "react-router";
-import { FlaskConical, LogOut } from "lucide-react";
+import { ChevronDown, FlaskConical, LogOut } from "lucide-react";
 import { Avatar, AvatarFallback } from "../components/ui/avatar";
 import { buttonVariants } from "../components/ui/button";
 import { cn } from "../components/ui/utils";
@@ -47,15 +47,16 @@ export function DashboardLayout() {
             <span className="font-semibold text-foreground">{T.appName}</span>
           </Link>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
           {/* Idioma do painel (o jogo segue o idioma de cada sessão) */}
           <PanelLangToggle />
+          <div className="h-6 w-px bg-border" aria-hidden="true" />
           {/* User Menu */}
           <DropdownMenu>
             {/* O gatilho usa o estilo do Button (buttonVariants) direto no
                 DropdownMenuTrigger: o Button do shadcn nesta versão não repassa
                 ref no React 18, e sem ref o menu não consegue se posicionar. */}
-            <DropdownMenuTrigger className={cn(buttonVariants({ variant: "ghost" }), "h-auto gap-3 px-3 py-2")}>
+            <DropdownMenuTrigger className={cn(buttonVariants({ variant: "ghost" }), "h-auto gap-3 px-3 py-1.5 data-[state=open]:bg-accent")}>
                 <Avatar className="size-8" aria-hidden>
                   <AvatarFallback className="text-sm font-medium">
                     {researcher.name.charAt(0).toUpperCase()}
@@ -65,6 +66,7 @@ export function DashboardLayout() {
                   <p className="text-sm font-medium text-foreground" data-testid="researcher-name">{researcher.name}</p>
                   {researcher.email && <p className="text-xs font-normal text-muted-foreground">{researcher.email}</p>}
                 </div>
+                <ChevronDown className="hidden size-3.5 text-muted-foreground sm:block" aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent className="w-48" align="end" sideOffset={8}>
               <DropdownMenuItem variant="destructive" onClick={handleLogout}>
