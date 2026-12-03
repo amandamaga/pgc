@@ -27,7 +27,12 @@ export function GameIcon({ name, size, color }: {
   color: string;
 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 256 256" fill={color} aria-hidden style={{ display: "inline-block", flexShrink: 0 }}>
+    // O tamanho vai no style, e não nos atributos width/height: o tamanho do jogo
+    // vem de u() ("calc(30px * var(--ui, 1))"), e alguns navegadores não aceitam
+    // calc()/var() em atributo de SVG. Nesses, o ícone perdia o tamanho e ocupava
+    // a largura toda (cofrinho gigante na coleta de 01/12/2026, em notebooks Windows).
+    <svg viewBox="0 0 256 256" fill={color} aria-hidden
+      style={{ width: size, height: size, display: "inline-block", flexShrink: 0 }}>
       <path d={PATHS[name]} />
     </svg>
   );
